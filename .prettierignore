@@ -1,0 +1,6 @@
+referencias/
+docs/
+pnpm-lock.yaml
+.next/
+dist/
+.data/

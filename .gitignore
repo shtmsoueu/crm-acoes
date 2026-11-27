@@ -6,3 +6,7 @@ dist/
 .next/
 coverage/
 *.log
+.turbo/
+.data/
+*.tsbuildinfo
+next-env.d.ts

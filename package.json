@@ -1,0 +1,29 @@
+{
+  "name": "crm-acoes",
+  "private": true,
+  "description": "CRM de Ações — SaaS multi-tenant para operações de cobrança",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write .",
+    "db:migrate": "pnpm --filter @crm/api db:migrate",
+    "db:local": "node scripts/db-local.mjs",
+    "e2e:health": "node scripts/e2e-health.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.6.2",
+    "turbo": "^2.11.13",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
