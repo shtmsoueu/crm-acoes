@@ -190,3 +190,75 @@ describe('pool não vaza contexto de tenant', () => {
     await expect(banco.comTenant("x' OR 1=1 --", (c) => c.query('SELECT 1'))).rejects.toThrow(/tenantId inválido/);
   });
 });
+
+describe('funções de autenticação (SECURITY DEFINER)', () => {
+  it('crm_auth não tem login, superusuário nem BYPASSRLS; crm_app não consegue assumir crm_auth', async () => {
+    const { rows } = await admin.query<{ rolcanlogin: boolean; rolsuper: boolean; rolbypassrls: boolean }>(
+      "SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'crm_auth'",
+    );
+    expect(rows[0]).toEqual({ rolcanlogin: false, rolsuper: false, rolbypassrls: false });
+    await expect(banco.consultaTecnica('SET ROLE crm_auth')).rejects.toThrow(/permission denied/);
+  });
+
+  it('funções definer têm search_path fixo, dono crm_auth e não são executáveis por PUBLIC', async () => {
+    const { rows } = await admin.query<{ proname: string; dono: string; config: string[] | null; publico: boolean }>(
+      `SELECT p.proname, pg_get_userbyid(p.proowner) AS dono, p.proconfig AS config,
+              has_function_privilege('public', p.oid, 'EXECUTE') AS publico
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.prosecdef`,
+    );
+    expect(rows.map((r) => r.proname).sort()).toEqual(['auth_localizar_login', 'auth_resolver_sessao', 'auth_resolver_token', 'onboarding_criar_empresa']);
+    for (const r of rows) {
+      expect(r.dono, r.proname).toBe('crm_auth');
+      expect(r.config, r.proname).toContain('search_path=public, pg_temp');
+      expect(r.publico, r.proname).toBe(false);
+    }
+  });
+
+  it('a função de login devolve só (tenant, usuário) — nunca hash de senha', async () => {
+    const { fields } = await banco.consultaTecnica("SELECT * FROM auth_localizar_login('ana.teste@alfa.exemplo')");
+    expect(fields.map((f) => f.name)).toEqual(['tenant_id', 'user_id']);
+  });
+});
+
+describe('isolamento nas tabelas da Fase 1a', () => {
+  const tabelas = ['legal_acceptances', 'auth_tokens', 'sessions', 'data_sources', 'bancos_origem', 'suppression_list', 'segments', 'segment_versions', 'segment_snapshots', 'snapshot_leads'];
+
+  beforeAll(async () => {
+    await admin.query(`
+      INSERT INTO bancos_origem (tenant_id, codigo, nome) VALUES ('${TENANT_A}', '001', 'Banco Ficticio A'), ('${TENANT_B}', '002', 'Banco Ficticio B');
+      INSERT INTO data_sources (id, tenant_id, nome, tipo, descricao, arquivo_chave) VALUES
+        ('aaaaaaaa-2222-4000-8000-000000000001', '${TENANT_A}', 'Arquivo A', 'arquivo', 'a.csv', 'a.bin'),
+        ('bbbbbbbb-2222-4000-8000-000000000001', '${TENANT_B}', 'Arquivo B', 'arquivo', 'b.csv', 'b.bin');
+      INSERT INTO segments (id, tenant_id, data_source_id, nome) VALUES
+        ('aaaaaaaa-3333-4000-8000-000000000001', '${TENANT_A}', 'aaaaaaaa-2222-4000-8000-000000000001', 'Segmento A'),
+        ('bbbbbbbb-3333-4000-8000-000000000001', '${TENANT_B}', 'bbbbbbbb-2222-4000-8000-000000000001', 'Segmento B');
+      INSERT INTO segment_versions (tenant_id, segment_id, numero, definicao) VALUES
+        ('${TENANT_A}', 'aaaaaaaa-3333-4000-8000-000000000001', 1, '{}'),
+        ('${TENANT_B}', 'bbbbbbbb-3333-4000-8000-000000000001', 1, '{}');
+    `);
+  });
+
+  it.each(tabelas)('%s: sem contexto devolve 0 linhas', async (t) => {
+    expect((await banco.consultaTecnica(`SELECT * FROM ${t}`)).rowCount).toBe(0);
+  });
+
+  it.each(['bancos_origem', 'data_sources', 'segments', 'segment_versions'])('%s: tenant A só vê o A', async (t) => {
+    const linhas = await banco.comTenant(TENANT_A, async (c) => (await c.query(`SELECT tenant_id FROM ${t}`)).rows);
+    expect(linhas.length).toBeGreaterThan(0);
+    expect(new Set(linhas.map((l) => l.tenant_id))).toEqual(new Set([TENANT_A]));
+  });
+
+  it('tenant A não cria segmento apontando para a conexão do B', async () => {
+    await expect(
+      banco.comTenant(TENANT_A, (c) =>
+        c.query("INSERT INTO segments (tenant_id, data_source_id, nome) VALUES ($1, 'bbbbbbbb-2222-4000-8000-000000000001', 'x')", [TENANT_B]),
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it('versões de segmento são imutáveis (nem o dono altera)', async () => {
+    await expect(admin.query("UPDATE segment_versions SET definicao = '{\"x\":1}'")).rejects.toThrow(/imutável/);
+    await expect(admin.query('DELETE FROM segment_versions')).rejects.toThrow(/imutável/);
+  });
+});

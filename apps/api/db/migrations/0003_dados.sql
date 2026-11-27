@@ -150,6 +150,7 @@ $$;
 GRANT SELECT, INSERT, UPDATE ON data_sources TO crm_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON bancos_origem TO crm_app;
 GRANT SELECT, INSERT, DELETE ON suppression_list TO crm_app;
+GRANT UPDATE (motivo) ON suppression_list TO crm_app;
 GRANT SELECT, INSERT, UPDATE ON segments TO crm_app;
 GRANT SELECT, INSERT ON segment_versions TO crm_app;
 GRANT SELECT, INSERT ON segment_snapshots TO crm_app;
