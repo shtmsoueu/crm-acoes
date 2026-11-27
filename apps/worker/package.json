@@ -7,13 +7,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
-    "dev": "tsc -p tsconfig.build.json && node --watch --env-file-if-exists=../../.env dist/main.js",
+    "dev": "tsc -p tsconfig.build.json && node --watch-path=./dist --env-file-if-exists=../../.env dist/main.js",
     "test": "vitest run",
     "lint": "eslint src test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "bullmq": "^6.7.10"
+    "bullmq": "^6.7.10",
+    "ioredis": "^6.1.0"
   },
   "devDependencies": {
     "@types/node": "^24",

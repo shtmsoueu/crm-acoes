@@ -47,6 +47,11 @@ pnpm dev                      # web :3000 · api :3001 · worker (exige Redis)
 
 Para a API e o web em modo produção, rode `pnpm --filter @crm/api start` e `pnpm --filter @crm/web start`.
 
+Observações:
+- Sem Redis, o worker sobe e registra uma única linha `Redis … indisponível`, depois fica tentando reconectar. A API e o web não dependem dele.
+- `pnpm dev` compila a API e o worker uma vez e reinicia quando `dist/` muda. Ele ainda **não** recompila TypeScript sozinho: rode `pnpm --filter @crm/api dev:build` em outro terminal.
+- No Windows, o PostgreSQL embutido não funciona se o projeto estiver num caminho muito longo, porque o `initdb` esbarra no limite de 260 caracteres. Mantenha o repositório num caminho curto.
+
 Abra http://localhost:3000. A página mostra a saúde de **web → API → banco**, incluindo se o RLS está ativo.
 
 ### Health-check ponta a ponta
