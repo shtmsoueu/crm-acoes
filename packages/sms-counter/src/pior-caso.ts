@@ -1,4 +1,5 @@
 import { analisarSms, type AnaliseSms } from './contagem';
+import { ehGsm7 } from './gsm7';
 
 /**
  * Pior caso padrão de cada marcador (DF-01 / doc 04 §8.1).
@@ -80,10 +81,13 @@ export function validarSmsDf01(
   // Marcadores não resolvidos não entram na checagem de caracteres proibidos.
   const textoSemMarcadores = texto.replace(MARCADOR, '');
   const invalidos = [...new Set(Array.from(textoSemMarcadores))].filter(
-    (c) => PROIBIDOS_DF01.has(c) || FORA_DO_ASCII.test(c),
+    (c) => PROIBIDOS_DF01.has(c) || FORA_DO_ASCII.test(c) || !ehGsm7(c),
   );
   if (invalidos.length > 0) {
     problemas.push({ status: 'CARACTERE INVÁLIDO', detalhe: `Caracteres não permitidos: ${invalidos.join(' ')}` });
+  } else if (analise.codificacao !== 'GSM-7') {
+    // Garantia estrutural: OK nunca pode ser UCS-2, seja qual for o caractere que escapou das regras acima.
+    problemas.push({ status: 'CARACTERE INVÁLIDO', detalhe: `Fora do GSM-7: ${analise.foraDoGsm.join(' ')}` });
   }
   if (marcadoresSemValor.length > 0) {
     problemas.push({

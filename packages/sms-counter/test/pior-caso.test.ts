@@ -65,6 +65,21 @@ describe('validarSmsDf01', () => {
     expect(r.problemas.map((p) => p.status)).toEqual(['MARCADOR SOBRANDO']);
   });
 
+  it('crase (ASCII, mas fora do GSM-7) → CARACTERE INVÁLIDO', () => {
+    const r = validarSmsDf01('Pague `hoje`');
+    expect(r.analise.codificacao).toBe('UCS-2');
+    expect(r.status).toBe('CARACTERE INVÁLIDO');
+  });
+
+  it('invariante: todo resultado OK é GSM-7 (varre o ASCII imprimível)', () => {
+    for (let c = 0x20; c <= 0x7e; c++) {
+      const ch = String.fromCharCode(c);
+      if (ch === '{' || ch === '}') continue; // delimitadores de marcador, cobertos à parte
+      const r = validarSmsDf01(`Pague ${ch} hoje`);
+      if (r.status === 'OK') expect(r.analise.codificacao, JSON.stringify(ch)).toBe('GSM-7');
+    }
+  });
+
   it('limite de segmentos configurável', () => {
     const modelo = a(300);
     expect(validarSmsDf01(modelo).status).toBe('ACIMA DO LIMITE');
