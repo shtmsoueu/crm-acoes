@@ -14,7 +14,3 @@ next-env.d.ts
 # gerados no build do web
 apps/web/public/fontes/
 apps/web/app/fontes.css
-
-# Dados locais da API (arquivos cifrados e e-mails de desenvolvimento)
-.armazenamento/
-.caixa-de-email/

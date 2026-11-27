@@ -71,7 +71,7 @@ const ROTAS: Rota[] = [
   { metodo: 'get', caminho: '/v1/snapshots/{id}', resumo: 'Snapshot com amostra mascarada', tag: 'Segmentos', permissao: 'ver' },
   { metodo: 'get', caminho: '/v1/bancos-origem', resumo: 'Mapeamento de banco de origem (DF-08)', tag: 'Dados', permissao: 'ver' },
   { metodo: 'put', caminho: '/v1/bancos-origem', resumo: 'Substitui o mapeamento de banco de origem', tag: 'Dados', permissao: 'conexoes_bd', corpo: BancosOrigem },
-  { metodo: 'get', caminho: '/v1/supressoes', resumo: 'Lista de supressão (valores mascarados)', tag: 'Dados', permissao: 'conexoes_bd' },
+  { metodo: 'get', caminho: '/v1/supressoes', resumo: 'Lista de supressão (só tipo e motivo; o valor fica apenas como hash)', tag: 'Dados', permissao: 'conexoes_bd' },
   { metodo: 'post', caminho: '/v1/supressoes', resumo: 'Adiciona à lista de supressão', tag: 'Dados', permissao: 'conexoes_bd', corpo: NovaSupressao, status: 201 },
   { metodo: 'delete', caminho: '/v1/supressoes/{id}', resumo: 'Remove da lista de supressão', tag: 'Dados', permissao: 'conexoes_bd', status: 204 },
   { metodo: 'get', caminho: '/health', resumo: 'Saúde da API e do banco', tag: 'Infra', permissao: 'publico' },

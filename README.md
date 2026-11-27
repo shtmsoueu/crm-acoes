@@ -54,6 +54,20 @@ Observações:
 
 Abra http://localhost:3000. A página mostra a saúde de **web → API → banco**, incluindo se o RLS está ativo.
 
+### Primeiro acesso (Fase 1a)
+
+1. Se o seu `.env` é da Fase 0, copie para ele o bloco **"Fase 1a"** do `.env.example`: `JWT_SEGREDO`, `CRM_CHAVE_CIFRA`, `CRM_CHAVE_HASH`, `WEB_URL`, `COOKIE_INSEGURO` e `CONEXOES_PERMITIR_REDE_PRIVADA`. Sem as chaves, a API não sobe.
+2. Se a pasta `.data/postgres` foi criada antes deste commit, ela pode estar em WIN1252, e as migrations recusam qualquer codificação que não seja UTF-8. Nesse caso, apague a pasta (os dados são só de desenvolvimento) e rode `pnpm db:local` de novo.
+3. Em http://localhost:3000/cadastro, cadastre uma empresa fictícia.
+4. Ainda não há provedor de e-mail. As mensagens são gravadas como `.txt` em `EMAIL_CAIXA_DIR` (padrão `.data/caixa-saida`). Abra a mais recente e cole o link no navegador para confirmar o e-mail.
+5. Entre e siga o caminho **Conexões → Segmentos**:
+   - envie um CSV fictício ou cadastre um PostgreSQL ou SQL Server somente leitura;
+   - crie o segmento;
+   - gere a prévia, que mostra o funil e 20 linhas mascaradas;
+   - congele o snapshot.
+
+A API publica a documentação OpenAPI em http://localhost:3000/api/openapi.json.
+
 ### Health-check ponta a ponta
 
 ```bash
