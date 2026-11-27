@@ -1,0 +1,39 @@
+{
+  "name": "@crm/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API do CRM de Ações (NestJS, monólito modular)",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "node --watch --env-file-if-exists=../../.env dist/main.js",
+    "dev:build": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "db:migrate": "node --env-file-if-exists=../../.env dist/db/cli-migrar.js",
+    "db:local": "node scripts/db-local.mjs",
+    "test": "vitest run",
+    "lint": "eslint src test scripts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@crm/contracts": "workspace:*",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.6.3",
+    "@swc/core": "^1.16.22",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^6.0.3",
+    "embedded-postgres": "18.7.0-beta.19",
+    "supertest": "^7.3.2",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}
