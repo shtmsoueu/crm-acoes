@@ -43,4 +43,6 @@ A especificação completa está em `docs/`. Ordem de leitura e precedência:
 - Interface em português do Brasil.
 
 ## Comandos (atualizar quando existirem)
-- `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm lint` · `docker compose up -d`
+- `pnpm install` · `pnpm build` · `pnpm dev` · `pnpm test` · `pnpm lint` · `pnpm typecheck`
+- `docker compose up -d` + `pnpm db:migrate` (ou, sem Docker, `pnpm db:local`)
+- `pnpm e2e:health`: health-check web → api → banco (com web e api no ar)

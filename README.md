@@ -1,0 +1,82 @@
+# CRM de Ações
+
+SaaS multi-tenant para operações de cobrança. A unidade central é a **Ação**:
+`Credor + Assessoria (tenant) + Fase da régua + Público (SQL) + Canal + Fraseologia (com código) + Template + Mailing + Resultado`.
+
+A especificação está em [`docs/`](docs/). Comece pelo [`CLAUDE.md`](CLAUDE.md), que dá a ordem de leitura. As premissas em aberto estão em [`docs/DECISOES-PENDENTES.md`](docs/DECISOES-PENDENTES.md).
+
+**Estado atual:** Fase 0 (fundações) concluída. Fase 1 ainda não começou.
+
+## Estrutura
+
+```
+apps/
+  web/           Next.js (App Router) + Tailwind 3 com o preset do design system
+  api/           NestJS · migrations SQL em db/migrations · RLS por tenant
+  worker/        Consumidores BullMQ (Redis)
+packages/
+  ui/            Tokens (docs/11-design-tokens.json) → CSS variables, preset Tailwind, componentes crm-*
+  sms-counter/   Contagem GSM-7/UCS-2, segmentação, transliteração PT-BR, pior caso (DF-01)
+  contracts/     Schemas zod compartilhados
+docker-compose.yml   PostgreSQL 18 + Redis 7
+```
+
+## Pré-requisitos
+
+- Node.js 22 ou superior
+- pnpm 10 (`npm i -g pnpm@10`)
+- Docker (recomendado). Sem Docker, use `pnpm db:local` (veja abaixo).
+
+## Executar localmente
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm build                    # gera os pacotes, tokens CSS e as fontes
+
+# Banco e Redis: escolha UM dos caminhos
+docker compose up -d          # caminho oficial
+pnpm db:migrate               # cria tabelas, RLS e ativa o papel crm_app
+
+# ...ou, sem Docker (só PostgreSQL; roda as migrations sozinho e fica em primeiro plano):
+pnpm db:local
+
+# Em outro terminal
+pnpm dev                      # web :3000 · api :3001 · worker (exige Redis)
+```
+
+Para a API e o web em modo produção, rode `pnpm --filter @crm/api start` e `pnpm --filter @crm/web start`.
+
+Abra http://localhost:3000. A página mostra a saúde de **web → API → banco**, incluindo se o RLS está ativo.
+
+### Health-check ponta a ponta
+
+```bash
+pnpm e2e:health               # chama o web em /api/health; sai com código 1 se algo falhar
+```
+
+## Qualidade
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test                     # todos os pacotes via Turborepo
+pnpm build
+```
+
+- **Isolamento de tenant:** `apps/api/test/isolamento-tenant.test.ts`. As queries rodam como `crm_app`, **sem** `WHERE tenant_id`, e o teste confere que o RLS filtra, bloqueia escrita cruzada e não vaza contexto pelo pool. Sem Docker, o teste sobe um PostgreSQL embutido. Com `TEST_DATABASE_ADMIN_URL`, usa o servidor indicado (como faz a CI).
+- **Contraste (DT-05):** `packages/ui/test/contraste.test.ts` lê `docs/11-design-tokens.json` e falha abaixo de 4,5:1.
+- **SMS:** `packages/sms-counter/test/` reúne os casos-limite de codificação, segmentação, transliteração e pior caso.
+
+## Banco e multi-tenant
+
+- `DATABASE_ADMIN_URL`: dono do schema, só para migrations.
+- `DATABASE_URL`: papel `crm_app` (não é superusuário, não tem BYPASSRLS e não é dono das tabelas). A senha vem de `APP_DB_PASSWORD` e é aplicada pelo runner de migration.
+- Na API, todo acesso a dados de tenant passa por `Banco.comTenant(tenantId, fn)`, que abre uma transação com `set_config('app.tenant_id', …, true)`.
+- `audit_logs` só aceita inserção. Um trigger bloqueia UPDATE, DELETE e TRUNCATE, inclusive para o dono das tabelas.
+
+## Design system
+
+- Os valores vêm só de `docs/11-design-tokens.json`. Ao rodar `pnpm --filter @crm/ui build`, são gerados `dist/tokens.css`, `dist/ui.css`, `dist/tailwind-preset.cjs` e `dist/tokens.json`.
+- Os componentes `crm-*` reescrevem o kit de painéis conforme o DT-02: neutros frios, Inter, cor de ação fixa (Tinta), sem tema por credor, sem modo escuro e sem sombra em repouso.
+- A cor do credor só aparece em `.crm-faixa-credor` e `.crm-chip-credor`, pela variável `--crm-credor-cor`, nunca em controles (DV-08).

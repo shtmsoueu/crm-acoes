@@ -10,3 +10,7 @@ coverage/
 .data/
 *.tsbuildinfo
 next-env.d.ts
+
+# gerados no build do web
+apps/web/public/fontes/
+apps/web/app/fontes.css
