@@ -39,6 +39,12 @@ jobs:
       DATABASE_URL: postgresql://crm_app:crm_app_ci@localhost:5432/crm_acoes
       REDIS_URL: redis://localhost:6379
       API_URL: http://localhost:3001
+      # Segredos fictícios só para o CI (gerados para este fim; não são de nenhum ambiente real)
+      JWT_SEGREDO: ci-segredo-jwt-ficticio-com-mais-de-32-caracteres
+      CRM_CHAVE_CIFRA: Y2ktY2hhdmUtY2lmcmEtZmljdGljaWEtMzItYnl0ZXMhIQ==
+      CRM_CHAVE_HASH: Y2ktY2hhdmUtaGFzaC1maWN0aWNpYS0zMi1ieXRlcyEhIQ==
+      WEB_URL: http://localhost:3000
+      COOKIE_INSEGURO: "1"
 
     steps:
       - uses: actions/checkout@v4

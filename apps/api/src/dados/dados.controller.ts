@@ -8,14 +8,14 @@ import { ErroApi, HttpStatus, Ip, Requer, Sessao, ValidacaoZod, type SessaoAtual
 import { TAMANHO_MAXIMO_ARQUIVO } from './conectores/arquivo.js';
 import { DadosService } from './dados.service.js';
 
-const AtualizarConexao = ConexaoBdEntrada.extend({ senha: z.string().max(512).optional() });
-const NomeArquivo = z.object({ nome: z.string().trim().min(2).max(80) });
-const BancosOrigem = z.object({
+export const AtualizarConexao = ConexaoBdEntrada.extend({ senha: z.string().max(512).optional() });
+export const NomeArquivo = z.object({ nome: z.string().trim().min(2).max(80) });
+export const BancosOrigem = z.object({
   itens: z
     .array(z.object({ codigo: z.string().trim().min(1).max(40), nome: z.string().trim().min(1).max(80), exibirNome: z.boolean() }))
     .max(500),
 });
-const NovaSupressao = z.object({ tipo: z.enum(['documento', 'telefone', 'email']), valor: z.string().trim().min(3).max(254), motivo: z.string().trim().min(2).max(120) });
+export const NovaSupressao = z.object({ tipo: z.enum(['documento', 'telefone', 'email']), valor: z.string().trim().min(3).max(254), motivo: z.string().trim().min(2).max(120) });
 const uuid = new ParseUUIDPipe();
 
 @Controller('v1')

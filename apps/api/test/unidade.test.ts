@@ -189,6 +189,18 @@ describe('configuração', () => {
   });
 });
 
+describe('OpenAPI', () => {
+  it('gera o documento a partir dos esquemas zod e cobre as rotas da fase', async () => {
+    const { gerarOpenApi } = await import('../src/openapi/openapi.module.js');
+    const doc = gerarOpenApi();
+    expect(doc.openapi).toBe('3.1.0');
+    expect(Object.keys(doc.paths).length).toBeGreaterThanOrEqual(25);
+    const corpo = (doc.paths['/v1/auth/cadastro']!.post!.requestBody as { content: Record<string, { schema: { properties: object } }> }).content['application/json']!;
+    expect(Object.keys(corpo.schema.properties)).toEqual(['empresa', 'responsavel', 'aceites']);
+    expect(JSON.stringify(doc)).not.toMatch(/credenciais_cifradas|senha_hash/);
+  });
+});
+
 describe('redação de log', () => {
   it('mascara CPF e CNPJ soltos em texto', () => {
     expect(redigir('cliente 123.456.789-09 e 12345678909; empresa 11.222.333/0001-81')).toBe('cliente ***.456.789-** e ***.456.789-**; empresa **.222.333/0001-**');

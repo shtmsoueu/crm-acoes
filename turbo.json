@@ -1,7 +1,30 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": ["docs/11-design-tokens.json", "tsconfig.base.json"],
-  "globalPassThroughEnv": ["DATABASE_URL", "DATABASE_ADMIN_URL", "TEST_DATABASE_ADMIN_URL", "APP_DB_PASSWORD", "REDIS_URL", "API_URL", "PORT", "CI"],
+  "globalPassThroughEnv": [
+    "DATABASE_URL",
+    "DATABASE_ADMIN_URL",
+    "TEST_DATABASE_ADMIN_URL",
+    "APP_DB_PASSWORD",
+    "REDIS_URL",
+    "API_URL",
+    "PORT",
+    "CI",
+    "NODE_ENV",
+    "JWT_SEGREDO",
+    "CRM_CHAVE_CIFRA",
+    "CRM_CHAVE_HASH",
+    "WEB_URL",
+    "COOKIE_INSEGURO",
+    "COOKIE_CAMINHO_RENOVAR",
+    "STORAGE_DIR",
+    "EMAIL_CAIXA_DIR",
+    "CONEXOES_PERMITIR_REDE_PRIVADA",
+    "SENHA_VAZADA_HIBP",
+    "LIMITE_LINHAS_PADRAO",
+    "TRUST_PROXY",
+    "TEST_MSSQL_URL"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
