@@ -14,7 +14,7 @@
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
     "db:migrate": "pnpm --filter @crm/api db:migrate",
-    "db:local": "node scripts/db-local.mjs",
+    "db:local": "pnpm --filter @crm/api db:local",
     "e2e:health": "node scripts/e2e-health.mjs"
   },
   "devDependencies": {

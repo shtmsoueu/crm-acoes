@@ -6,11 +6,11 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/main.js",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
     "dev": "tsc -p tsconfig.build.json && node --watch --env-file-if-exists=../../.env dist/main.js",
     "dev:build": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "db:migrate": "node --env-file-if-exists=../../.env dist/db/cli-migrar.js",
-    "db:local": "node scripts/db-local.mjs",
+    "db:local": "node --env-file-if-exists=../../.env scripts/db-local.mjs",
     "test": "vitest run",
     "lint": "eslint src test scripts",
     "typecheck": "tsc --noEmit"
