@@ -1,4 +1,5 @@
 import type { StatusSaude } from '@crm/contracts';
+import Link from 'next/link';
 import { obterSaude } from '@/lib/saude';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +26,14 @@ export default async function Inicio() {
     <>
       <header className="crm-barra-topo">
         <strong className="text-destaque">CRM de Ações</strong>
-        <span className="crm-nota">Fase 0 · Fundações</span>
+        <nav className="flex items-center gap-4" aria-label="Acesso">
+          <Link className="crm-link" href="/entrar">
+            Entrar
+          </Link>
+          <Link className="crm-btn" href="/cadastro">
+            Criar conta
+          </Link>
+        </nav>
       </header>
       <main className="crm-pagina">
         <div>
