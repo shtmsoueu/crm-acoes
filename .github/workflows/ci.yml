@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualidade:
+    name: Lint, typecheck, build, testes e health-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: crm_acoes
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+
+    env:
+      # Testes da API usam um banco próprio (crm_teste) criado neste servidor.
+      TEST_DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/crm_acoes
+      APP_DB_PASSWORD: crm_app_ci
+      DATABASE_URL: postgresql://crm_app:crm_app_ci@localhost:5432/crm_acoes
+      REDIS_URL: redis://localhost:6379
+      API_URL: http://localhost:3001
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      # Inclui o teste de contraste (DT-05) e o de isolamento de tenant (RLS).
+      - run: pnpm test
+
+      - name: Health-check ponta a ponta (web → api → banco)
+        run: |
+          pnpm db:migrate
+          (cd apps/api && PORT=3001 node dist/main.js > ../../api.log 2>&1 &)
+          (cd apps/web && pnpm start > ../../web.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health > /dev/null && break; sleep 1; done
+          pnpm e2e:health
+      - name: Logs em caso de falha
+        if: failure()
+        run: tail -n 100 api.log web.log || true
