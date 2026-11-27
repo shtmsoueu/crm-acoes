@@ -1,4 +1,5 @@
 import { Controller, Get, HttpCode, Inject, Res } from '@nestjs/common';
+import { Publico } from '../comum/http.js';
 import type { SaudeApi } from '@crm/contracts';
 import type { Response } from 'express';
 import { Banco } from '../db/banco.js';
@@ -7,6 +8,7 @@ import { BANCO } from '../db/banco.module.js';
 const TABELAS_COM_RLS = ['tenants', 'users', 'audit_logs'];
 const VERSAO = process.env.npm_package_version ?? '0.1.0';
 
+@Publico()
 @Controller('health')
 export class HealthController {
   constructor(@Inject(BANCO) private readonly banco: Banco) {}

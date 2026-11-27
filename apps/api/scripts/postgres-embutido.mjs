@@ -13,6 +13,8 @@ export async function iniciarPostgresEmbutido({ pasta, porta, persistente = fals
     password: 'postgres',
     port: porta,
     persistent: persistente,
+    // UTF-8 sempre: no Windows o initdb usaria WIN1252, que não representa todo nome de lead.
+    initdbFlags: ['--encoding=UTF8', '--locale=C'],
     onLog: () => {},
     onError: (m) => console.error('[postgres]', String(m)),
   });
@@ -20,6 +22,19 @@ export async function iniciarPostgresEmbutido({ pasta, porta, persistente = fals
   await pg.start();
   return {
     pg,
+    /** Cria o banco em UTF-8 (template0), independente da codificação do cluster. */
+    criarBanco: async (banco) => {
+      const { default: pgLib } = await import('pg');
+      const c = new pgLib.Client({ connectionString: `postgresql://postgres:postgres@localhost:${porta}/postgres` });
+      await c.connect();
+      try {
+        await c.query(`CREATE DATABASE ${banco} ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'`);
+      } catch (erro) {
+        if (!String(erro.message).includes('already exists')) throw erro;
+      } finally {
+        await c.end();
+      }
+    },
     urlAdmin: (banco = 'postgres') => `postgresql://postgres:postgres@localhost:${porta}/${banco}`,
     parar: () => pg.stop(),
   };

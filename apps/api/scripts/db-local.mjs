@@ -8,14 +8,12 @@ const raiz = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const porta = Number(process.env.PGPORT_LOCAL ?? 5432);
 const senhaApp = process.env.APP_DB_PASSWORD ?? 'crm_app_dev';
 
-const { pg, urlAdmin, parar } = await iniciarPostgresEmbutido({
+const { criarBanco, urlAdmin, parar } = await iniciarPostgresEmbutido({
   pasta: resolve(raiz, '.data/postgres'),
   porta,
   persistente: true,
 });
-await pg.createDatabase('crm_acoes').catch((e) => {
-  if (!String(e.message).includes('already exists')) throw e;
-});
+await criarBanco('crm_acoes');
 const { migrar } = await import('../dist/db/migrar.js');
 const r = await migrar(urlAdmin('crm_acoes'), { senhaApp, log: (m) => console.log(`[migrar] ${m}`) });
 console.log(`[db-local] migrations: ${r.aplicadas.length} aplicada(s), ${r.jaExistentes.length} já existente(s)`);

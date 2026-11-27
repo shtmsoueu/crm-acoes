@@ -44,7 +44,7 @@ export const ConexaoPublica = z.object({
 });
 export type ConexaoPublica = z.infer<typeof ConexaoPublica>;
 
-export const CategoriaErroConexao = z.enum(['rede', 'credencial', 'permissao', 'timeout', 'tls', 'bloqueado', 'desconhecido']);
+export const CategoriaErroConexao = z.enum(['rede', 'credencial', 'permissao', 'timeout', 'tls', 'bloqueado', 'consulta', 'desconhecido']);
 export type CategoriaErroConexao = z.infer<typeof CategoriaErroConexao>;
 
 export const ResultadoTesteConexao = z.object({

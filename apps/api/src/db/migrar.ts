@@ -20,6 +20,14 @@ export async function migrar(urlAdmin: string, opcoes: { senhaApp?: string; log?
   const cliente = new pg.Client({ connectionString: urlAdmin });
   await cliente.connect();
   try {
+    const { rows: cod } = await cliente.query<{ codificacao: string }>(
+      'SELECT pg_encoding_to_char(encoding) AS codificacao FROM pg_database WHERE datname = current_database()',
+    );
+    if (cod[0]?.codificacao !== 'UTF8') {
+      throw new Error(
+        `O banco precisa estar em UTF8 (está em ${cod[0]?.codificacao}). Recrie com: CREATE DATABASE <nome> ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'`,
+      );
+    }
     await cliente.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       versao text PRIMARY KEY,
       aplicada_em timestamptz NOT NULL DEFAULT now()

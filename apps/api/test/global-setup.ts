@@ -42,7 +42,7 @@ export default async function setup(project: TestProject) {
   const admin = new pg.Client({ connectionString: urlServidor });
   await admin.connect();
   await admin.query(`DROP DATABASE IF EXISTS ${BANCO_TESTE} WITH (FORCE)`);
-  await admin.query(`CREATE DATABASE ${BANCO_TESTE}`);
+  await admin.query(`CREATE DATABASE ${BANCO_TESTE} ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'`);
   await admin.end();
 
   const urlAdmin = trocarBanco(urlServidor, BANCO_TESTE);
