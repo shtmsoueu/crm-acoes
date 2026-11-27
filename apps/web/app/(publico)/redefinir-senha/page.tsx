@@ -3,7 +3,7 @@
 // do usuário criado por um Owner/Admin (72 h). O token vem no fragmento (#token=…).
 import { SENHA_MINIMO } from '@crm/contracts';
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Botao, Entrada } from '@/app/_ui/campos';
 import { Carregando, Erro, Sucesso } from '@/app/_ui/estados';
 import { api, ErroHttp, tokenDoFragmento } from '@/lib/api';
@@ -17,7 +17,12 @@ export default function RedefinirSenha() {
   const [ocupado, setOcupado] = useState(false);
   const [feito, setFeito] = useState(false);
 
-  useEffect(() => setToken(tokenDoFragmento()), []);
+  // StrictMode (dev) roda o efeito 2x; a 1ª leitura limpa o fragmento, então guardamos o token na ref.
+  const lido = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (lido.current === undefined) lido.current = tokenDoFragmento();
+    setToken(lido.current);
+  }, []);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
