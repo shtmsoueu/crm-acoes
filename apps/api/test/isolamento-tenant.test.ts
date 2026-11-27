@@ -11,6 +11,10 @@ const TENANT_B = 'bbbbbbbb-0000-4000-8000-000000000002';
 const USUARIO_A1 = 'aaaaaaaa-1111-4000-8000-000000000001';
 const USUARIO_B1 = 'bbbbbbbb-1111-4000-8000-000000000001';
 
+// SQLSTATE 42501 (insufficient_privilege) não depende do idioma do servidor (lc_messages pode ser pt_BR).
+const NEGADO = { code: '42501' };
+const NEGADO_POR_RLS = { code: '42501', message: expect.stringMatching(/row-level security|segurança (em|no) nível de linha/) };
+
 let admin: pg.Client;
 let banco: Banco;
 
@@ -60,6 +64,20 @@ describe('papel da aplicação', () => {
     for (const t of rows) {
       expect(t, t.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
     }
+  });
+
+  it('GRANTs: crm_app conecta, usa o schema, lê toda tabela, mas não cria objetos nem é dono de nada', async () => {
+    const { rows } = await banco.consultaTecnica<{ conecta: boolean; usa: boolean; cria: boolean; donos: number; sem_select: string[] }>(
+      `SELECT has_database_privilege(current_database(), 'CONNECT') AS conecta,
+              has_schema_privilege('public', 'USAGE') AS usa,
+              has_schema_privilege('public', 'CREATE') AS cria,
+              (SELECT count(*)::int FROM pg_class WHERE relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)) AS donos,
+              ARRAY(SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'schema_migrations'
+                       AND NOT has_table_privilege(c.oid, 'SELECT')) AS sem_select`,
+    );
+    expect(rows[0]).toEqual({ conecta: true, usa: true, cria: false, donos: 0, sem_select: [] });
+    await expect(banco.consultaTecnica('CREATE TABLE intrusa (x int)')).rejects.toMatchObject(NEGADO);
   });
 
   it('toda tabela de dados tem coluna tenant_id (tenants usa o próprio id)', async () => {
@@ -112,7 +130,7 @@ describe('com contexto do tenant A', () => {
           TENANT_B,
         ]),
       ),
-    ).rejects.toThrow(/row-level security/);
+    ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
 
   it('UPDATE em usuário do B não afeta nenhuma linha', async () => {
@@ -132,7 +150,7 @@ describe('com contexto do tenant A', () => {
   it('mover um usuário do A para o B é rejeitado (WITH CHECK no UPDATE)', async () => {
     await expect(
       banco.comTenant(TENANT_A, (c) => c.query('UPDATE users SET tenant_id = $1 WHERE id = $2', [TENANT_B, USUARIO_A1])),
-    ).rejects.toThrow(/row-level security/);
+    ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
 
   it('INSERT em audit_logs do próprio tenant funciona; do B é rejeitado', async () => {
@@ -144,16 +162,14 @@ describe('com contexto do tenant A', () => {
       banco.comTenant(TENANT_A, (c) =>
         c.query("INSERT INTO audit_logs (tenant_id, acao, entidade) VALUES ($1, 'teste', 'isolamento')", [TENANT_B]),
       ),
-    ).rejects.toThrow(/row-level security/);
+    ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
 });
 
 describe('audit_logs é imutável', () => {
   it('crm_app não pode alterar nem apagar', async () => {
-    await expect(banco.comTenant(TENANT_A, (c) => c.query("UPDATE audit_logs SET acao = 'x'"))).rejects.toThrow(
-      /permission denied/,
-    );
-    await expect(banco.comTenant(TENANT_A, (c) => c.query('DELETE FROM audit_logs'))).rejects.toThrow(/permission denied/);
+    await expect(banco.comTenant(TENANT_A, (c) => c.query("UPDATE audit_logs SET acao = 'x'"))).rejects.toMatchObject(NEGADO);
+    await expect(banco.comTenant(TENANT_A, (c) => c.query('DELETE FROM audit_logs'))).rejects.toMatchObject(NEGADO);
   });
 
   it('nem o dono das tabelas consegue alterar, apagar ou truncar (trigger)', async () => {
@@ -197,7 +213,7 @@ describe('funções de autenticação (SECURITY DEFINER)', () => {
       "SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'crm_auth'",
     );
     expect(rows[0]).toEqual({ rolcanlogin: false, rolsuper: false, rolbypassrls: false });
-    await expect(banco.consultaTecnica('SET ROLE crm_auth')).rejects.toThrow(/permission denied/);
+    await expect(banco.consultaTecnica('SET ROLE crm_auth')).rejects.toMatchObject(NEGADO);
   });
 
   it('funções definer têm search_path fixo, dono crm_auth e não são executáveis por PUBLIC', async () => {
@@ -254,7 +270,7 @@ describe('isolamento nas tabelas da Fase 1a', () => {
       banco.comTenant(TENANT_A, (c) =>
         c.query("INSERT INTO segments (tenant_id, data_source_id, nome) VALUES ($1, 'bbbbbbbb-2222-4000-8000-000000000001', 'x')", [TENANT_B]),
       ),
-    ).rejects.toThrow(/row-level security/);
+    ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
 
   it('versões de segmento são imutáveis (nem o dono altera)', async () => {

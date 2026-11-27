@@ -7,8 +7,15 @@ import { ConectorPostgres } from '../src/dados/conectores/postgres.js';
 import { Cifra } from '../src/seguranca/cifra.js';
 import { criarApp, CSRF, novaEmpresa, type Conta, type Contexto } from './ajuda.js';
 
-const BANCO_CLIENTE = 'carteira_ficticia';
-const LEITOR = { usuario: 'leitor_carteira', senha: 'leitor-senha-ficticia' };
+// Objetos de CLUSTER (banco e papel valem para o servidor todo): prefixo crm_teste_ e removidos no afterAll.
+const BANCO_CLIENTE = 'crm_teste_carteira_ficticia';
+const LEITOR = { usuario: 'crm_teste_leitor_carteira', senha: 'leitor-senha-ficticia' };
+/** Superusuário do servidor de teste, tirado do urlAdmin (nunca senha fixa: no PG real ela é a sua). */
+const superusuario = () => {
+  const u = new URL(inject('urlAdmin'));
+  return { usuario: decodeURIComponent(u.username), senha: decodeURIComponent(u.password) };
+};
+const porta = () => Number(servidor.port || 5432);
 const N = 300;
 
 const cpf = (n: number) => {
@@ -80,7 +87,7 @@ const corpoConexao = (extra: Record<string, unknown> = {}) => ({
   nome: 'Carteira ficticia',
   tipo: 'postgresql',
   host: servidor.hostname,
-  porta: Number(servidor.port),
+  porta: porta(),
   banco: BANCO_CLIENTE,
   usuario: LEITOR.usuario,
   senha: LEITOR.senha,
@@ -126,13 +133,23 @@ beforeAll(async () => {
 afterAll(async () => {
   vi.restoreAllMocks();
   await ctx?.fechar();
+  // Limpa o que é de cluster (no PG real, sobreviveria ao banco de teste): primeiro o banco, depois o papel.
+  if (!servidor) return;
+  const raiz = new pg.Client({ connectionString: Object.assign(new URL(servidor), { pathname: '/postgres' }).toString() });
+  await raiz.connect();
+  try {
+    await raiz.query(`DROP DATABASE IF EXISTS ${BANCO_CLIENTE} WITH (FORCE)`);
+    await raiz.query(`DROP ROLE IF EXISTS ${LEITOR.usuario}`);
+  } finally {
+    await raiz.end();
+  }
 });
 
 describe('conexão direta PostgreSQL (modo A)', () => {
   it('cria a conexão; credenciais nunca voltam e ficam cifradas no banco', async () => {
     const r = await post('/v1/conexoes', corpoConexao()).expect(201);
     conexaoId = r.body.id;
-    expect(r.body).toMatchObject({ tipo: 'postgresql', status: 'nao_testada', descricao: `${servidor.hostname}:${servidor.port}/${BANCO_CLIENTE}` });
+    expect(r.body).toMatchObject({ tipo: 'postgresql', status: 'nao_testada', descricao: `${servidor.hostname}:${porta()}/${BANCO_CLIENTE}` });
     expect(JSON.stringify(r.body)).not.toMatch(/senha|credenciais|leitor-senha/);
     const lista = await get('/v1/conexoes').expect(200);
     expect(JSON.stringify(lista.body)).not.toMatch(/leitor-senha|credenciais/);
@@ -150,8 +167,10 @@ describe('conexão direta PostgreSQL (modo A)', () => {
     ['credencial', { senha: 'senha-errada-ficticia' }],
     ['credencial', { banco: 'banco_que_nao_existe' }],
     ['rede', { porta: 1 }],
-    ['permissao', { usuario: 'postgres', senha: 'postgres' }],
-  ])('erro claro de %s', async (categoria, extra) => {
+    ['permissao', 'SUPERUSUARIO' as const],
+  ])('erro claro de %s', async (categoria, caso) => {
+    // O superusuário é resolvido aqui dentro para a senha nunca aparecer no nome/saída do teste.
+    const extra = caso === 'SUPERUSUARIO' ? superusuario() : caso;
     const c = await post('/v1/conexoes', corpoConexao({ ...extra, nome: `Teste ${categoria}` })).expect(201);
     const r = await post(`/v1/conexoes/${c.body.id}/testar`, {}).expect(200);
     expect(r.body).toMatchObject({ ok: false, categoria });
@@ -331,7 +350,7 @@ describe('limites, timeout e defesa em profundidade', () => {
 
   it('mesmo se o validador fosse burlado, a transação READ ONLY barra escrita (com superusuário)', async () => {
     const conector = new ConectorPostgres(
-      { host: servidor.hostname, porta: Number(servidor.port), banco: BANCO_CLIENTE, usuario: 'postgres', senha: 'postgres', tls: false, verificarCertificado: true },
+      { host: servidor.hostname, porta: porta(), banco: BANCO_CLIENTE, ...superusuario(), tls: false, verificarCertificado: true },
       { permitirRedePrivada: true },
     );
     const consulta = { ok: true as const, texto: 'INSERT INTO segredo (x) VALUES (1) RETURNING x', valores: [], nomeados: {}, tipos: {}, colunas: ['x'] };

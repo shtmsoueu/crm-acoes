@@ -6,6 +6,16 @@ import pg from 'pg';
 /** Pasta das migrations SQL puras (as mesmas para docker-compose, CI e testes). */
 export const PASTA_MIGRATIONS = fileURLToPath(new URL('../../db/migrations', import.meta.url));
 
+/** host:porta/banco, sem usuário nem senha: o único jeito de citar uma URL de banco em log. */
+export function descreverAlvo(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.hostname}:${u.port || '5432'}${u.pathname}`;
+  } catch {
+    return '(URL inválida)';
+  }
+}
+
 export interface ResultadoMigracao {
   aplicadas: string[];
   jaExistentes: string[];
@@ -56,6 +66,16 @@ export async function migrar(urlAdmin: string, opcoes: { senhaApp?: string; log?
         await cliente.query('ROLLBACK');
         throw new Error(`Falha na migration ${arquivo}: ${(erro as Error).message}`, { cause: erro });
       }
+    }
+
+    // Regra 1: a aplicação nunca pode furar o RLS. Não alteramos um papel que você administra; só recusamos.
+    const { rows: papel } = await cliente.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
+      "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'crm_app'",
+    );
+    if (papel[0]?.rolsuper || papel[0]?.rolbypassrls) {
+      throw new Error(
+        'O papel crm_app está com SUPERUSER ou BYPASSRLS, o que anula o RLS. Corrija com: ALTER ROLE crm_app NOSUPERUSER NOBYPASSRLS;',
+      );
     }
 
     if (opcoes.senhaApp) {

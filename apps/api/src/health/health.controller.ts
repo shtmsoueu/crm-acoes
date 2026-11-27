@@ -5,7 +5,8 @@ import type { Response } from 'express';
 import { Banco } from '../db/banco.js';
 import { BANCO } from '../db/banco.module.js';
 
-const TABELAS_COM_RLS = ['tenants', 'users', 'audit_logs'];
+/** Sem estas, as migrations nem rodaram: RLS "ativo" sobre zero tabelas não conta. */
+const TABELAS_MINIMAS = ['tenants', 'users', 'audit_logs'];
 const VERSAO = process.env.npm_package_version ?? '0.1.0';
 
 @Publico()
@@ -19,14 +20,21 @@ export class HealthController {
     const inicio = performance.now();
     let banco: SaudeApi['banco'];
     try {
-      const { rows } = await this.banco.consultaTecnica<{ protegidas: number }>(
-        `SELECT count(*)::int AS protegidas
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'public' AND c.relname = ANY($1)
-            AND c.relrowsecurity AND c.relforcerowsecurity`,
-        [TABELAS_COM_RLS],
+      // RLS só protege se: (1) toda tabela com tenant_id (e tenants) tem RLS habilitado E forçado, e
+      // (2) o papel conectado não é superusuário nem tem BYPASSRLS — esses ignoram até o FORCE, sem erro.
+      const { rows } = await this.banco.consultaTecnica<{ tabelas: number; desprotegidas: number; privilegiado: boolean }>(
+        `WITH alvo AS (
+           SELECT c.relrowsecurity AND c.relforcerowsecurity AS ok
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r'
+              AND (c.relname = 'tenants' OR EXISTS (
+                    SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)))
+         SELECT (SELECT count(*)::int FROM alvo) AS tabelas,
+                (SELECT count(*)::int FROM alvo WHERE NOT ok) AS desprotegidas,
+                (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) AS privilegiado`,
       );
-      const rlsAtivo = rows[0]?.protegidas === TABELAS_COM_RLS.length;
+      const r = rows[0];
+      const rlsAtivo = !!r && r.tabelas >= TABELAS_MINIMAS.length && r.desprotegidas === 0 && !r.privilegiado;
       banco = {
         status: rlsAtivo ? 'ok' : 'degradado',
         latenciaMs: Math.round((performance.now() - inicio) * 10) / 10,

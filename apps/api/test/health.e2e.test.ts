@@ -28,3 +28,28 @@ describe('GET /health (api → banco)', () => {
     expect(corpo.banco.latenciaMs).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('papel do DATABASE_URL (regra 1)', () => {
+  it('a API se recusa a subir conectada como superusuário/BYPASSRLS, sem vazar a senha', async () => {
+    const original = process.env.DATABASE_URL;
+    const urlAdmin = inject('urlAdmin');
+    process.env.DATABASE_URL = urlAdmin;
+    try {
+      const modulo = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      const errada = modulo.createNestApplication({ logger: false });
+      let erro: Error | undefined;
+      try {
+        await errada.init();
+      } catch (e) {
+        erro = e as Error;
+      } finally {
+        await errada.close().catch(() => undefined);
+      }
+      expect(erro?.message).toMatch(/superusuário ou tem BYPASSRLS/);
+      const senha = decodeURIComponent(new URL(urlAdmin).password);
+      if (senha) expect(erro?.message).not.toContain(senha);
+    } finally {
+      process.env.DATABASE_URL = original;
+    }
+  });
+});
