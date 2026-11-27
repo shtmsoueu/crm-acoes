@@ -238,6 +238,8 @@ export const RegistroEtapa = z.object({
   entrada: z.number().int().min(0),
   saida: z.number().int().min(0),
   descartes: z.record(z.string(), z.number().int().min(0)),
+  /** Ocorrências que não descartam o registro (ex.: telefone inválido removido da lista). Não entram na conta. */
+  avisos: z.record(z.string(), z.number().int().min(0)).default({}),
 });
 export type RegistroEtapa = z.infer<typeof RegistroEtapa>;
 
