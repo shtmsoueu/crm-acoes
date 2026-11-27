@@ -161,6 +161,10 @@ describe('audit_logs é imutável', () => {
     await expect(admin.query('DELETE FROM audit_logs')).rejects.toThrow(/somente inserção/);
     await expect(admin.query('TRUNCATE audit_logs')).rejects.toThrow(/somente inserção/);
   });
+
+  it('usuário com histórico de auditoria não pode ser apagado (FK RESTRICT)', async () => {
+    await expect(admin.query('DELETE FROM users WHERE id = $1', [USUARIO_B1])).rejects.toThrow(/foreign key/);
+  });
 });
 
 describe('pool não vaza contexto de tenant', () => {

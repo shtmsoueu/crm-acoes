@@ -62,7 +62,7 @@ CREATE INDEX users_tenant_idx ON users (tenant_id);
 CREATE TABLE audit_logs (
   id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   tenant_id   uuid NOT NULL REFERENCES tenants (id) ON DELETE RESTRICT,
-  user_id     uuid REFERENCES users (id) ON DELETE SET NULL,
+  user_id     uuid REFERENCES users (id) ON DELETE RESTRICT, -- usuário é desativado por status, nunca apagado com histórico
   acao        text NOT NULL,
   entidade    text NOT NULL,
   entidade_id text,
