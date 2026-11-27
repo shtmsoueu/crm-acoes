@@ -1,0 +1,22 @@
+{
+  "name": "@crm/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Consumidores de fila (BullMQ/Redis): mailing, render e retorno",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "tsc -p tsconfig.build.json && node --watch --env-file-if-exists=../../.env dist/main.js",
+    "test": "vitest run",
+    "lint": "eslint src test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "bullmq": "^6.7.10"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "vitest": "^5.1.2"
+  }
+}
