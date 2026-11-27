@@ -115,7 +115,7 @@
 }
 .crm-btn::after {
   content: '→';
-  font-size: 18px;
+  font-size: var(--crm-fs-h3);
   font-weight: var(--crm-peso-regular);
 }
 .crm-btn:hover {
@@ -254,7 +254,7 @@
   right: 0;
   bottom: -1px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--crm-raio-xs);
   background: var(--crm-acao-fundo);
 }
 .crm-aba:focus-visible {
@@ -379,7 +379,7 @@
   gap: var(--crm-esp-1);
   padding: 2px var(--crm-esp-2);
   border-radius: var(--crm-raio-pill);
-  font-size: 11px;
+  font-size: var(--crm-selo-fs);
   font-weight: var(--crm-peso-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;

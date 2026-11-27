@@ -60,6 +60,16 @@ describe('componentes.css (DT-02)', () => {
     expect(semComentarios).not.toMatch(/\b(rgb|rgba|hsl|hsla)\(/);
   });
 
+  it('raios e tamanhos de fonte só via token (regra 7 / DV-04)', () => {
+    const usos = [...semComentarios.matchAll(/(border-radius|font-size):\s*([^;]+);/g)].map((m) => `${m[1]}: ${m[2]?.trim()}`);
+    const literais = usos.filter((u) => !/:\s*(var\(--crm-[a-z0-9-]+\)|inherit)$/.test(u));
+    expect(literais).toEqual([]);
+  });
+
+  it('selo usa o tamanho de fonte do componente selo-fase (11 px)', () => {
+    expect(vars['--crm-selo-fs']).toBe('11px');
+  });
+
   it('não tem tema por credor, modo escuro nem prefers-color-scheme (DV-08, DT-03)', () => {
     expect(semComentarios).not.toMatch(/data-tema|data-modo|prefers-color-scheme/);
   });

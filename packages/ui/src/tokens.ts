@@ -99,6 +99,9 @@ export function variaveisCss(resolvido: ArquivoTokens): Record<string, string> {
   v[`${PREFIXO}-botao-altura`] = px(comp['botao-primario']?.altura ?? 40);
   v[`${PREFIXO}-botao-padding-x`] = px(comp['botao-primario']?.['padding-x'] ?? 16);
   v[`${PREFIXO}-campo-altura`] = px(comp.campo?.altura ?? 40);
+  // "11/700 caixa alta" → tamanho do selo de fase
+  const fonteSelo = String(comp['selo-fase']?.fonte ?? '').split('/')[0];
+  if (fonteSelo) v[`${PREFIXO}-selo-fs`] = px(Number(fonteSelo));
   return v;
 }
 
