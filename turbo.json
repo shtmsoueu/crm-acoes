@@ -23,7 +23,9 @@
     "SENHA_VAZADA_HIBP",
     "LIMITE_LINHAS_PADRAO",
     "TRUST_PROXY",
-    "TEST_MSSQL_URL"
+    "TEST_MSSQL_URL",
+    "MIGRATION_DATABASE_URL",
+    "TEST_PG"
   ],
   "tasks": {
     "build": {

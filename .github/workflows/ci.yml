@@ -34,7 +34,7 @@ jobs:
     env:
       # Testes da API usam um banco próprio (crm_teste) criado neste servidor.
       TEST_DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/crm_acoes
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/crm_acoes
       APP_DB_PASSWORD: crm_app_ci
       DATABASE_URL: postgresql://crm_app:crm_app_ci@localhost:5432/crm_acoes
       REDIS_URL: redis://localhost:6379

@@ -179,6 +179,11 @@ describe('configuração', () => {
     expect(() => lerConfig({})).toThrow(/JWT_SEGREDO|CRM_CHAVE/);
   });
 
+  it('placeholder do .env.example copiado sem trocar é recusado (mesmo com 32+ caracteres)', () => {
+    expect(() => lerConfig({ ...base, JWT_SEGREDO: '<gere-um-valor-aleatorio-com-32+-caracteres>' })).toThrow(/placeholder/);
+    expect(() => lerConfig({ ...base, CRM_CHAVE_HASH: '<gere-32-bytes-em-base64>' })).toThrow(/placeholder/);
+  });
+
   it('chave curta é recusada', () => {
     expect(() => lerConfig({ ...base, CRM_CHAVE_CIFRA: Buffer.alloc(16).toString('base64') })).toThrow(/32 bytes/);
   });
