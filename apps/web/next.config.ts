@@ -1,4 +1,12 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
+
+// O Next só lê .env de apps/web. O monorepo tem um .env só, na raiz: carrega aqui.
+// Como no --env-file, não sobrescreve o que já estiver definido (ambiente ou um apps/web/.env, se existir).
+// O Next roda com cwd = apps/web (pnpm --filter / turbo).
+const envRaiz = resolve(process.cwd(), '../../.env');
+if (existsSync(envRaiz)) process.loadEnvFile(envRaiz);
 
 // A API fica atrás do web: o navegador só fala com a própria origem (cookies SameSite=Strict + CSRF por cabeçalho).
 // O prefixo /api/v1 precisa casar com COOKIE_CAMINHO_RENOVAR da API (padrão /api/v1/auth).
