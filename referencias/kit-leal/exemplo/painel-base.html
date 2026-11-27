@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Novo painel · Leal Assessoria</title>
+<!-- 1) Fonte: Google Fonts; sem internet, o fontes.css usa os arquivos da pasta fontes/ -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap">
+<link rel="stylesheet" href="../css/fontes.css">
+<!-- 2) Identidade -->
+<link rel="stylesheet" href="../css/identidade.css">
+</head>
+<!-- 3) Troque data-tema: arc4 · btg · carrefour · serasa · leal. Modo escuro: data-modo="escuro" (ou deixe seguir o sistema) -->
+<body class="li" data-tema="carrefour">
+<main class="li-pagina">
+  <header class="li-topo">
+    <div class="li-topo-marca">
+      <span class="li-placa-logo"><img src="../logos/carrefour.svg" alt="Carrefour"></span>
+      <div><p class="li-sobrelinha">Leal Assessoria · desde 1981</p><h1 class="li-titulo">Nome do painel · <b>mês/26</b></h1></div>
+    </div>
+    <p class="li-topo-data">Dados de 01/12 a 05/12 · importados em 06/12</p>
+  </header>
+
+  <div class="li-barra-topo">
+    <div class="li-seg"><button class="ativo">Visão geral</button><button>Detalhe</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="li-chip ativo">Semana</button><button class="li-chip">Mês</button></div>
+  </div>
+
+  <div class="li-grade-indicadores">
+    <div class="li-card li-indicador"><span class="li-rotulo">Indicador 1</span><span class="li-numero">0h 00m</span><span class="li-nota">comparação</span></div>
+    <div class="li-card li-indicador"><span class="li-rotulo">Indicador 2</span><span class="li-numero">0</span><span class="li-nota">comparação</span></div>
+    <div class="li-card li-indicador"><span class="li-rotulo">Indicador 3</span><span class="li-numero">0s</span><span class="li-nota">comparação</span></div>
+    <div class="li-card li-indicador"><span class="li-rotulo">Indicador 4</span><span class="li-numero">0%</span><span class="li-nota">comparação</span></div>
+  </div>
+
+  <section class="li-secao">
+    <h2 class="li-h2">Título da seção <small>subtítulo curto</small></h2>
+    <div class="li-grade-2">
+      <div class="li-card"><span class="li-rotulo">Gráfico</span><p class="li-nota">Use --li-graf-melhor, --li-graf-usual e --li-graf-pior (ver guia).</p></div>
+      <div class="li-card"><span class="li-rotulo">Leitura</span><ul class="li-lista"><li>Ponto principal.</li><li>Ponto secundário.</li></ul></div>
+    </div>
+    <div><button class="li-btn">Ação principal</button> <button class="li-btn li-btn--sec">Secundária</button></div>
+  </section>
+</main>
+</body>
+</html>

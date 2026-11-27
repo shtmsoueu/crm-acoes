@@ -1,0 +1,94 @@
+{
+  "$meta": {
+    "nome": "CRM de Ações · Design tokens consolidados",
+    "versao": "1.0.0",
+    "data": "2026-11-27",
+    "fonte": "10-ROD-identidade-visual.md (DV-01 a DV-12)",
+    "niveis": "primitivo -> semantico -> componente; credores em colecao separada",
+    "status_marcas": "valores de credor extraidos de fontes oficiais publicas; confirmar com o kit oficial de cada credor antes de producao"
+  },
+  "primitivo": {
+    "neutro": {
+      "tinta": "#16202B",
+      "apoio": "#5B6673",
+      "linha": "#D9DEE4",
+      "cinza-20": "#EFF2F5",
+      "fundo": "#F6F7F9",
+      "branco": "#FFFFFF"
+    },
+    "fase": {
+      "antecipacao": "#2F6FDE",
+      "preventivo": "#D99A00",
+      "atraso": "#E2702B",
+      "ultimo-aviso": "#D23C3C",
+      "quebra": "#2A2F36",
+      "pos-quebra": "#7A4FD0"
+    },
+    "estado": {
+      "ok": "#1F8F5F",
+      "ok-texto": "#1A7F4B",
+      "atencao": "#C98A00",
+      "atencao-texto": "#8A5F00",
+      "barrado": "#C43C3C"
+    },
+    "canal-fundo": {
+      "sms": "#EEF1F5",
+      "email": "#E8F0FB",
+      "whatsapp": "#E6F5EC",
+      "ligacao": "#F3ECFB"
+    },
+    "carteira": {
+      "carrefour": "#0F6F7A",
+      "serasa": "#2E7D4F",
+      "arc4": "#3D4DB7"
+    }
+  },
+  "semantico": {
+    "texto": { "principal": "{primitivo.neutro.tinta}", "secundario": "{primitivo.neutro.apoio}", "sobre-escuro": "{primitivo.neutro.branco}" },
+    "superficie": { "pagina": "{primitivo.neutro.fundo}", "card": "{primitivo.neutro.branco}", "cabecalho-tabela": "{primitivo.neutro.cinza-20}", "borda": "{primitivo.neutro.linha}" },
+    "acao": { "fundo": "{primitivo.neutro.tinta}", "texto": "{primitivo.neutro.branco}", "foco": "0 0 0 3px rgba(22,32,43,.28)" },
+    "fase-texto": {
+      "antecipacao": "#FFFFFF",
+      "preventivo": "{primitivo.neutro.tinta}",
+      "atraso": "{primitivo.neutro.tinta}",
+      "ultimo-aviso": "#FFFFFF",
+      "quebra": "#FFFFFF",
+      "pos-quebra": "#FFFFFF"
+    },
+    "regras": [
+      "Cor de credor nunca pinta controles do shell (DV-08).",
+      "Uma codificacao de cor por visual: fase OU carteira OU estado (DV-09).",
+      "Cor nunca e o unico sinal: sempre rotulo, valor ou seta (DV-10)."
+    ]
+  },
+  "tipografia": {
+    "familia": { "produto": "Inter", "titulos": "Inter Display", "fallback": ["Segoe UI", "Arial", "sans-serif"], "email": ["Arial", "Helvetica", "sans-serif"] },
+    "pesos": { "light": 300, "regular": 400, "semibold": 600, "bold": 700 },
+    "escala-px": { "rotulo": 12, "pequeno": 13, "corpo": 14, "destaque": 16, "h3": 18, "h2": 24, "h1": 32, "kpi": 34, "display": 48 },
+    "regras": ["Titulo em dois pesos: 300 + 700.", "font-variant-numeric: tabular-nums em numeros.", "Sem italico; destaque por peso e cor."]
+  },
+  "forma": {
+    "raio-px": { "xs": 4, "sm": 8, "md": 16, "lg": 24, "pill": 999 },
+    "squircle": "raio = 16,8% do lado (icone do produto e elementos graficos)",
+    "borda-px": 1,
+    "faixa-contexto-credor-px": 4
+  },
+  "espaco-px": { "1": 4, "2": 8, "3": 12, "4": 16, "5": 24, "6": 32, "7": 48, "8": 64 },
+  "elevacao": { "repouso": "none", "sobreposicao": "0 24px 60px rgba(15,25,35,.22)", "menu": "0 6px 18px rgba(23,30,38,.10)" },
+  "componente": {
+    "botao-primario": { "altura": 40, "padding-x": 16, "raio": "{forma.raio-px.sm}", "fonte": "14/600", "icone": "seta ->", "fundo": "{semantico.acao.fundo}" },
+    "botao-secundario": { "altura": 40, "padding-x": 16, "raio": "{forma.raio-px.sm}", "borda": "{semantico.superficie.borda}", "fundo": "{semantico.superficie.card}" },
+    "selo-fase": { "padding": "2 8", "raio": "{forma.raio-px.pill}", "fonte": "11/700 caixa alta", "fundo": "primitivo.fase.*", "texto": "semantico.fase-texto.*" },
+    "card-kpi": { "raio": "{forma.raio-px.md}", "padding": "20 24", "variantes": ["padrao", "destaque-suave", "destaque-forte (max. 1 por linha)"] },
+    "secao": { "raio": "{forma.raio-px.lg}", "padding": 24 },
+    "campo": { "altura": 40, "raio": "{forma.raio-px.sm}", "foco": "{semantico.acao.foco}" }
+  },
+  "credor": {
+    "$regra": "Usado apenas em pecas do cliente, previas, chip e faixa de contexto. Logo somente com autorizacao vigente.",
+    "serasa": { "primaria": "#E80070", "texto-marca": "#C81869", "suave": "#FCEDF4", "bloco": "#FAD6E6", "fundo-peca": "#EFF2F5", "texto": "#1A1A1A", "fonte": "Roboto", "assinatura-assessoria": "topo" },
+    "arc4": { "primaria": "#195AB4", "escuro": "#10408D", "claro": "#B1D2FF", "acento": "#FFAF25", "acento-texto": "#05132A", "fundo-peca": "#F5F5F6", "fonte": "Inter", "assinatura-assessoria": "topo" },
+    "btg": { "primaria": "#195AB4", "marca": "#10408D", "fundo-escuro": "#05132A", "suave": "#D2E5FF", "fonte": "Inter", "assinatura-assessoria": "rodape", "status": "pendente Q1" },
+    "carrefour": { "primaria": "#004E9B", "detalhe": "#0970E6", "vermelho": "#DF1116", "suave": "#E6F0FC", "fundo-peca": "#F8F9FA", "texto": "#303236", "fonte": "Ubuntu", "assinatura-assessoria": "topo" },
+    "atacadao": { "primaria": "#008A28", "bloco": "#007A24", "laranja": "#FF6633", "laranja-texto": "#16202B", "suave": "#E3F3E7", "fundo-peca": "#F8F9FA", "fonte": "Ubuntu", "assinatura-assessoria": "topo", "regra-logo": "sempre sobre fundo claro" }
+  }
+}
