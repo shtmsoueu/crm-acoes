@@ -1,0 +1,36 @@
+{
+  "name": "@crm/ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Design system do CRM de Ações: tokens (docs/11-design-tokens.json) → CSS variables + preset Tailwind + componentes crm-*",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./ui.css": "./dist/ui.css",
+    "./tokens.css": "./dist/tokens.css",
+    "./componentes.css": "./dist/componentes.css",
+    "./tokens.json": "./dist/tokens.json",
+    "./tailwind-preset": "./dist/tailwind-preset.cjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean && node scripts/build-tokens.mjs",
+    "test": "vitest run",
+    "lint": "eslint src test scripts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsup": "^9.0.0",
+    "vitest": "^5.1.2"
+  }
+}

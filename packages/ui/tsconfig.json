@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true, "types": ["node"], "allowJs": true, "checkJs": false },
+  "include": ["src", "test", "scripts"]
+}

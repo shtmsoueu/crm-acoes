@@ -1,0 +1,540 @@
+/* =====================================================================
+   CRM de Ações · Componentes do shell (prefixo crm-)
+   Reescrita do kit de painéis (referencias/kit-leal/css/identidade.css) aplicando DT-02:
+     - prefixo li- → crm-
+     - neutros frios (DV-01) e Inter (DV-03)
+     - SEM tema por credor nos controles (DV-08): a ação usa --crm-acao-*
+     - SEM modo escuro no MVP (DT-03) e SEM prefers-color-scheme
+     - SEM sombra em repouso (DV-07) e SEM degradê no shell (I13)
+     - peso 500 do kit → 600 (os tokens não têm 500)
+   Regra: nenhum valor de cor literal aqui. Tudo vem de tokens.css (gerado do
+   docs/11-design-tokens.json). Um teste falha se aparecer hex/rgb neste arquivo.
+   ===================================================================== */
+
+/* ---------- 1. Base ---------- */
+.crm {
+  font-family: var(--crm-fonte-produto);
+  font-size: var(--crm-fs-corpo);
+  line-height: 1.5;
+  color: var(--crm-texto-principal);
+  background: var(--crm-superficie-pagina);
+  font-variant-numeric: tabular-nums;
+  --crm-acao-hover: color-mix(in srgb, var(--crm-acao-fundo) 86%, var(--crm-neutro-branco));
+  --crm-acao-suave: color-mix(in srgb, var(--crm-acao-fundo) 6%, var(--crm-neutro-branco));
+  --crm-transicao: 0.15s ease;
+}
+
+/* ---------- 2. Tipografia ---------- */
+.crm-titulo {
+  font-family: var(--crm-fonte-titulos);
+  font-optical-sizing: auto;
+  font-weight: var(--crm-peso-light);
+  font-size: var(--crm-fs-h1);
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+.crm-titulo b,
+.crm-titulo strong {
+  font-weight: var(--crm-peso-bold);
+}
+.crm-sobrelinha {
+  font-size: var(--crm-fs-rotulo);
+  font-weight: var(--crm-peso-semibold);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--crm-texto-secundario);
+  margin: 0 0 var(--crm-esp-2);
+}
+.crm-h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--crm-fonte-titulos);
+  font-size: var(--crm-fs-h2);
+  font-weight: var(--crm-peso-semibold);
+  line-height: 1.2;
+  margin: 0;
+}
+.crm-h2::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--crm-raio-xs);
+  background: var(--crm-acao-fundo);
+}
+.crm-h3 {
+  font-size: var(--crm-fs-h3);
+  font-weight: var(--crm-peso-semibold);
+  margin: 0;
+}
+.crm-rotulo {
+  font-size: var(--crm-fs-rotulo);
+  font-weight: var(--crm-peso-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--crm-texto-secundario);
+}
+.crm-nota {
+  font-size: var(--crm-fs-pequeno);
+  color: var(--crm-texto-secundario);
+}
+.crm-numero {
+  font-size: var(--crm-fs-kpi);
+  font-weight: var(--crm-peso-semibold);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.crm-destaque {
+  font-weight: var(--crm-peso-semibold);
+} /* destaque por peso, nunca itálico */
+
+/* ---------- 3. Botões (cor de ação fixa — DV-08; squircle + seta — DV-12) ---------- */
+.crm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--crm-esp-5);
+  min-height: var(--crm-botao-altura);
+  padding: 0 var(--crm-botao-padding-x);
+  border-radius: var(--crm-raio-sm);
+  font: inherit;
+  font-size: var(--crm-fs-corpo);
+  font-weight: var(--crm-peso-semibold);
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  background: var(--crm-acao-fundo);
+  color: var(--crm-acao-texto);
+  border: var(--crm-borda) solid var(--crm-acao-fundo);
+  transition:
+    background var(--crm-transicao),
+    border-color var(--crm-transicao);
+}
+.crm-btn::after {
+  content: '→';
+  font-size: 18px;
+  font-weight: var(--crm-peso-regular);
+}
+.crm-btn:hover {
+  background: var(--crm-acao-hover);
+  border-color: var(--crm-acao-hover);
+}
+.crm-btn:active {
+  transform: translateY(1px);
+}
+.crm-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--crm-acao-foco);
+}
+.crm-btn[disabled] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.crm-btn--sec {
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-principal);
+  border-color: var(--crm-superficie-borda);
+  justify-content: center;
+}
+.crm-btn--sec::after {
+  content: none;
+}
+.crm-btn--sec:hover {
+  background: var(--crm-superficie-pagina);
+  border-color: var(--crm-texto-secundario);
+}
+.crm-btn--icone {
+  width: var(--crm-botao-altura);
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+.crm-link {
+  color: var(--crm-texto-principal);
+  font-weight: var(--crm-peso-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+.crm-link:focus-visible {
+  outline: none;
+  box-shadow: var(--crm-acao-foco);
+  border-radius: var(--crm-raio-xs);
+}
+
+/* ---------- 4. Filtros, seletor segmentado e abas ---------- */
+.crm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--crm-raio-sm);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-principal);
+  font: inherit;
+  font-size: var(--crm-fs-pequeno);
+  font-weight: var(--crm-peso-semibold);
+  cursor: pointer;
+}
+.crm-chip:hover {
+  border-color: var(--crm-texto-secundario);
+}
+.crm-chip[aria-pressed='true'] {
+  background: var(--crm-acao-suave);
+  border-color: var(--crm-acao-fundo);
+}
+.crm-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--crm-acao-foco);
+}
+.crm-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: var(--crm-esp-1);
+  background: var(--crm-superficie-pagina);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-md);
+}
+.crm-seg button {
+  all: unset;
+  cursor: pointer;
+  padding: 7px 14px;
+  border-radius: var(--crm-raio-sm);
+  font-size: var(--crm-fs-corpo);
+  color: var(--crm-texto-secundario);
+}
+.crm-seg button:hover {
+  color: var(--crm-texto-principal);
+}
+.crm-seg button[aria-pressed='true'] {
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-principal);
+  font-weight: var(--crm-peso-semibold);
+  box-shadow: 0 0 0 var(--crm-borda) var(--crm-superficie-borda);
+}
+.crm-seg button:focus-visible {
+  box-shadow: var(--crm-acao-foco);
+}
+.crm-abas {
+  display: flex;
+  gap: 6px;
+  border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
+  overflow-x: auto;
+}
+.crm-aba {
+  all: unset;
+  position: relative;
+  cursor: pointer;
+  padding: 12px 4px;
+  margin-right: 14px;
+  font-size: var(--crm-fs-corpo);
+  color: var(--crm-texto-secundario);
+  white-space: nowrap;
+}
+.crm-aba:hover {
+  color: var(--crm-texto-principal);
+}
+.crm-aba[aria-selected='true'] {
+  color: var(--crm-texto-principal);
+  font-weight: var(--crm-peso-semibold);
+}
+.crm-aba[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--crm-acao-fundo);
+}
+.crm-aba:focus-visible {
+  box-shadow: var(--crm-acao-foco);
+  border-radius: var(--crm-raio-xs);
+}
+
+/* ---------- 5. Campos ---------- */
+.crm-campo {
+  display: grid;
+  gap: var(--crm-esp-1);
+}
+.crm-campo > span {
+  font-size: var(--crm-fs-pequeno);
+  color: var(--crm-texto-secundario);
+}
+.crm-input,
+.crm-select,
+.crm-textarea {
+  font: inherit;
+  font-size: var(--crm-fs-corpo);
+  min-height: var(--crm-campo-altura);
+  padding: var(--crm-esp-2) 10px;
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-sm);
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-principal);
+  box-sizing: border-box;
+  width: 100%;
+}
+.crm-textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+.crm-input:focus,
+.crm-select:focus,
+.crm-textarea:focus {
+  outline: none;
+  border-color: var(--crm-acao-fundo);
+  box-shadow: var(--crm-acao-foco);
+}
+
+/* ---------- 6. Superfícies: hierarquia por fundo + borda (DV-07) ---------- */
+.crm-secao {
+  background: var(--crm-superficie-card);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-lg);
+  padding: var(--crm-esp-5);
+  display: grid;
+  gap: var(--crm-esp-3);
+}
+.crm-card {
+  background: var(--crm-superficie-card);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-md);
+  padding: var(--crm-esp-4) var(--crm-esp-5);
+  display: grid;
+  gap: var(--crm-esp-1);
+}
+.crm-card--clicavel {
+  cursor: pointer;
+  transition: border-color var(--crm-transicao);
+}
+.crm-card--clicavel:hover {
+  border-color: var(--crm-texto-secundario);
+}
+/* KPI (DV-11): padrão, destaque suave e destaque forte (no máximo 1 por linha) */
+.crm-kpi--suave {
+  background: var(--crm-superficie-cabecalho-tabela);
+}
+.crm-kpi--forte {
+  background: var(--crm-acao-fundo);
+  border-color: var(--crm-acao-fundo);
+  color: var(--crm-texto-sobre-escuro);
+}
+.crm-kpi--forte .crm-rotulo,
+.crm-kpi--forte .crm-nota {
+  color: var(--crm-texto-sobre-escuro);
+}
+.crm-miolo {
+  background: var(--crm-superficie-pagina);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-sm);
+  padding: 10px 12px;
+  display: grid;
+  gap: 2px;
+}
+/* Sombra só em sobreposição (DV-07) */
+.crm-janela-fundo {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--crm-neutro-tinta) 48%, transparent);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--crm-esp-4);
+}
+.crm-janela {
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-principal);
+  border-radius: var(--crm-raio-lg);
+  box-shadow: var(--crm-elevacao-sobreposicao);
+  width: 100%;
+  max-width: 1088px;
+  max-height: 88vh;
+  overflow: auto;
+  padding: var(--crm-esp-5);
+  display: grid;
+  gap: var(--crm-esp-3);
+}
+.crm-menu {
+  background: var(--crm-superficie-card);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-sm);
+  box-shadow: var(--crm-elevacao-menu);
+}
+
+/* ---------- 7. Selos (cor nunca é sinal único — DV-10: sempre com rótulo) ---------- */
+.crm-selo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--crm-esp-1);
+  padding: 2px var(--crm-esp-2);
+  border-radius: var(--crm-raio-pill);
+  font-size: 11px;
+  font-weight: var(--crm-peso-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--crm-superficie-cabecalho-tabela);
+  color: var(--crm-texto-principal);
+}
+/* Fase da régua (DV-09): fundo da fase + texto corrigido (A1) */
+.crm-selo--fase-antecipacao { background: var(--crm-fase-antecipacao); color: var(--crm-fase-texto-antecipacao); }
+.crm-selo--fase-preventivo { background: var(--crm-fase-preventivo); color: var(--crm-fase-texto-preventivo); }
+.crm-selo--fase-atraso { background: var(--crm-fase-atraso); color: var(--crm-fase-texto-atraso); }
+.crm-selo--fase-ultimo-aviso { background: var(--crm-fase-ultimo-aviso); color: var(--crm-fase-texto-ultimo-aviso); }
+.crm-selo--fase-quebra { background: var(--crm-fase-quebra); color: var(--crm-fase-texto-quebra); }
+.crm-selo--fase-pos-quebra { background: var(--crm-fase-pos-quebra); color: var(--crm-fase-texto-pos-quebra); }
+/* Estados do validador (DV-05). 6% = MISTURA_SELO_ESTADO em pares-contraste.ts */
+.crm-selo--ok {
+  background: color-mix(in srgb, var(--crm-estado-ok-texto) 6%, var(--crm-neutro-branco));
+  color: var(--crm-estado-ok-texto);
+}
+.crm-selo--atencao {
+  background: color-mix(in srgb, var(--crm-estado-atencao-texto) 6%, var(--crm-neutro-branco));
+  color: var(--crm-estado-atencao-texto);
+}
+.crm-selo--barrado {
+  background: color-mix(in srgb, var(--crm-estado-barrado) 6%, var(--crm-neutro-branco));
+  color: var(--crm-estado-barrado);
+}
+/* Canal: fundo suave, a cor forte continua sendo a da fase (doc 06 §4.1) */
+.crm-selo--canal-sms { background: var(--crm-canal-sms); }
+.crm-selo--canal-email { background: var(--crm-canal-email); }
+.crm-selo--canal-whatsapp { background: var(--crm-canal-whatsapp); }
+.crm-selo--canal-ligacao { background: var(--crm-canal-ligacao); }
+
+/* ---------- 8. Contexto do credor (DV-08: só faixa de 4 px e chip, nunca controles) ----------
+   --crm-credor-cor é definida no elemento de contexto/prévia a partir do Brand Kit do credor.
+   Sem ela, cai para a borda neutra. */
+.crm-faixa-credor {
+  height: var(--crm-faixa-credor);
+  background: var(--crm-credor-cor, var(--crm-superficie-borda));
+  border-radius: var(--crm-raio-xs);
+}
+.crm-chip-credor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--crm-esp-2);
+  padding: 2px 10px;
+  border-radius: var(--crm-raio-pill);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-principal);
+  font-size: var(--crm-fs-pequeno);
+  font-weight: var(--crm-peso-semibold);
+}
+.crm-chip-credor::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: var(--crm-raio-pill);
+  background: var(--crm-credor-cor, var(--crm-texto-secundario));
+}
+
+/* ---------- 9. Alertas e listas ---------- */
+.crm-alerta {
+  display: grid;
+  gap: var(--crm-esp-1);
+  padding: 12px 14px;
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-left: 3px solid var(--crm-estado-atencao);
+  border-radius: var(--crm-raio-sm);
+  background: var(--crm-superficie-card);
+}
+.crm-alerta--ok { border-left-color: var(--crm-estado-ok); }
+.crm-alerta--barrado { border-left-color: var(--crm-estado-barrado); }
+.crm-alerta--info { border-left-color: var(--crm-acao-fundo); }
+.crm-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--crm-esp-1);
+}
+.crm-lista li {
+  position: relative;
+  padding-left: 22px;
+}
+.crm-lista li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.3em;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: var(--crm-raio-xs);
+  border: 1.5px solid var(--crm-acao-fundo);
+}
+
+/* ---------- 10. Tabelas ---------- */
+.crm-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--crm-fs-pequeno);
+  font-variant-numeric: tabular-nums;
+}
+.crm-tabela th {
+  text-align: right;
+  font-weight: var(--crm-peso-semibold);
+  color: var(--crm-texto-secundario);
+  background: var(--crm-superficie-cabecalho-tabela);
+  padding: 6px var(--crm-esp-2);
+  border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
+  white-space: nowrap;
+}
+.crm-tabela td {
+  text-align: right;
+  padding: 7px var(--crm-esp-2);
+  border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
+  white-space: nowrap;
+}
+.crm-tabela th:first-child,
+.crm-tabela td:first-child {
+  text-align: left;
+}
+.crm-tabela tbody tr:hover td {
+  background: var(--crm-superficie-pagina);
+}
+
+/* ---------- 11. Layout ---------- */
+.crm-pagina {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: clamp(var(--crm-esp-4), 3vw, var(--crm-esp-5));
+  display: flex;
+  flex-direction: column;
+  gap: var(--crm-esp-6);
+}
+.crm-grade-indicadores {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--crm-esp-4);
+}
+@media (max-width: 900px) {
+  .crm-grade-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .crm-grade-indicadores { grid-template-columns: minmax(0, 1fr); }
+}
+.crm-barra-topo {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--crm-superficie-card);
+  border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--crm-esp-3);
+  padding: var(--crm-esp-2) var(--crm-esp-5);
+}
