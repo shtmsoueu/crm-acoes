@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
-    "dev": "tsc -p tsconfig.build.json && node --watch-path=./dist --env-file-if-exists=../../.env dist/main.js",
+    "dev": "tsc -p tsconfig.build.json && node --watch-path=./dist scripts/dev.mjs",
     "test": "vitest run",
     "lint": "eslint src test",
     "typecheck": "tsc --noEmit"
