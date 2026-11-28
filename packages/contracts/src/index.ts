@@ -5,3 +5,4 @@ export * from './health';
 export * from './papeis';
 export * from './fraseologia';
 export * from './marcas';
+export * from './acoes';

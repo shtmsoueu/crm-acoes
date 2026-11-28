@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { JanelaDisparo } from './acoes';
 
 // ---------------------------------------------------------------------------
 // Brand Kits (doc 03 §3 e §6.1; DC-02, DC-03, DF-03, DF-04, DT-06)
@@ -58,6 +59,8 @@ export const BrandKitEntrada = z.object({
   raioBloco: z.union([z.literal(16), z.literal(24), z.literal(32)]).default(24),
   statusMarca: StatusMarca.default('a_confirmar'),
   observacao: opcional(500),
+  /** DF-07: janela de disparo do credor. Vazia = sem restrição cadastrada. */
+  janelaDisparo: JanelaDisparo.default([]),
 });
 export type BrandKitEntrada = z.input<typeof BrandKitEntrada>;
 export type BrandKitDados = z.output<typeof BrandKitEntrada>;
