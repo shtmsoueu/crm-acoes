@@ -1,0 +1,36 @@
+{
+  "name": "@crm/mailing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mailing (doc 05): merge e recontagem por linha, A/B estratificado, rodizio de WhatsApp, CSV do perfil e leitura do retorno. Logica pura, sem banco",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@crm/contracts": "workspace:*",
+    "@crm/sms-counter": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "tsup": "^9.0.0",
+    "vitest": "^5.1.2"
+  }
+}
