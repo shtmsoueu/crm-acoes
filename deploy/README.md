@@ -10,7 +10,7 @@ Ambiente de teste em Ubuntu 26.04, ao lado do desenvolvimento e separado dele.
 | Papéis | `postgres`, `crm_app` | `crm_teste_migracao`, `crm_teste_app` |
 | Web / API | 3000 / 3001 | `127.0.0.1:4000` / `127.0.0.1:4001` |
 | Fila | memória | Redis em localhost, com senha |
-| Público | túnel SSH | `https://app.<domínio>` (só o web) |
+| Público | túnel SSH | `https://app.<domínio>` (só o web, com usuário e senha) |
 
 **Por que um cluster separado:** no PostgreSQL, papéis valem para o cluster inteiro, e as migrations dão
 permissões aos papéis `crm_app` e `crm_auth`. No cluster do desenvolvimento, o papel do teste alcançaria o
@@ -110,10 +110,12 @@ Este ambiente **não** está pronto para dados reais de leads. Pré-requisitos:
 Também pendentes para produção: provedor real de e-mail, backup fora do servidor (com as chaves guardadas à
 parte) e servidor separado do desenvolvimento (quem tem `sudo` aqui lê os segredos do teste).
 
-O cadastro de empresas fica aberto na internet. Sem acesso à caixa de saída ninguém confirma a conta, mas
-registros podem ser criados.
+O site inteiro fica atrás de **basic auth** no Caddy (usuário e senha gerados no servidor pelo
+`07-https.sh`, em `/etc/crm-acoes/basic-auth.env`; veja com `sudo cat`). Para trocar a senha, apague esse
+arquivo e rode o `07-https.sh` de novo. O basic auth é só uma cerca para o teste: não substitui o login da
+aplicação nem os pré-requisitos acima.
 
 ## Segredos
 
 Nenhum IP, domínio, senha ou chave do ambiente é versionado. Senhas e chaves são geradas no servidor em
-`/etc/crm-acoes/` (root, 600) e em `/etc/redis/crm-acoes.conf`. O domínio é perguntado pelo `07-https.sh`.
+`/etc/crm-acoes/` (root, 600) e em `/etc/redis/crm-acoes.conf`. O Caddyfile guarda só o hash bcrypt da senha do basic auth. O domínio é perguntado pelo `07-https.sh`.

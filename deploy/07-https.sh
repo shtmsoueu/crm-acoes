@@ -38,8 +38,25 @@ if ! command -v caddy >/dev/null; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y caddy
 fi
 
+avisar "Usuário e senha do basic auth"
+# Gerados uma vez e guardados em $ETC (root, 600). Rodar de novo reaproveita.
+credencial=$ETC/basic-auth.env
+if [ ! -f "$credencial" ]; then
+  ( umask 077; printf 'BASIC_AUTH_USUARIO=teste\nBASIC_AUTH_SENHA=%s\n' "$(openssl rand -hex 16)" > "$credencial" )
+fi
+usuario_ba=$(sed -n 's/^BASIC_AUTH_USUARIO=//p' "$credencial")
+senha_ba=$(sed -n 's/^BASIC_AUTH_SENHA=//p' "$credencial")
+[ -n "$usuario_ba" ] && [ -n "$senha_ba" ] || falhar "$credencial incompleto"
+# A senha vai pela entrada padrão, para não aparecer na lista de processos.
+hash_ba=$(printf '%s\n' "$senha_ba" | caddy hash-password)
+[[ "$hash_ba" == '$2'* ]] || falhar "caddy hash-password não devolveu um hash bcrypt"
+
 novo=$(mktemp)
-sed "s/__HOST__/$host/" "$PASTA_DEPLOY/config/Caddyfile.modelo" > "$novo"
+modelo=$(<"$PASTA_DEPLOY/config/Caddyfile.modelo")
+modelo=${modelo//__HOST__/$host}
+modelo=${modelo//__USUARIO__/$usuario_ba}
+printf '%s\n' "${modelo//__HASH__/$hash_ba}" > "$novo"
+chmod 644 "$novo"
 caddy validate --adapter caddyfile --config "$novo"
 [ -f /etc/caddy/Caddyfile ] && cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.anterior-$(date +%Y%m%d-%H%M%S)"
 install -m 644 "$novo" /etc/caddy/Caddyfile
@@ -53,8 +70,12 @@ systemctl reload-or-restart caddy
 
 avisar "Esperando o certificado e o HTTPS"
 for _ in $(seq 1 45); do
-  if curl -fsS -o /dev/null "https://$host/api/health"; then
-    avisar "No ar: https://$host"
+  # Credencial pelo -K (entrada padrão), não pela linha de comando.
+  if printf 'user = "%s:%s"\n' "$usuario_ba" "$senha_ba" | curl -K - -fsS -o /dev/null "https://$host/api/health"; then
+    sem_senha=$(curl -s -o /dev/null -w '%{http_code}' "https://$host/api/health")
+    [ "$sem_senha" = 401 ] || falhar "sem usuário e senha o site respondeu $sem_senha (esperado 401)"
+    avisar "No ar: https://$host (protegido por usuário e senha)"
+    echo "Usuário e senha: sudo cat $credencial"
     exit 0
   fi
   sleep 2
