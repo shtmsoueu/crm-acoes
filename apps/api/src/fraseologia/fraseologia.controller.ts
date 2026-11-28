@@ -11,6 +11,11 @@ const Filtros = z.object({
   status: StatusFraseologia.optional(),
   fase: Fase.optional(),
   busca: z.string().trim().max(80).optional(),
+  /** 1 = última versão aprovada de cada código (escolha de texto na Ação). */
+  vigentes: z
+    .enum(['0', '1'])
+    .optional()
+    .transform((v) => v === '1'),
 });
 const FaseQuery = z.object({ fase: Fase });
 

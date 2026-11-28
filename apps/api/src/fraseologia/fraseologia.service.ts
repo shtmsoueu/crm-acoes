@@ -244,9 +244,15 @@ export class FraseologiaService {
     return this.obter(s, id);
   }
 
-  async listar(s: SessaoAtual, f: { brandKitId?: string; objetivo?: Objetivo; status?: StatusFraseologia; fase?: Fase; busca?: string }) {
+  async listar(s: SessaoAtual, f: { brandKitId?: string; objetivo?: Objetivo; status?: StatusFraseologia; fase?: Fase; busca?: string; vigentes?: boolean }) {
     return this.banco.comTenant(s.tenantId, async (c) => {
-      const where: string[] = ['f.versao = (SELECT max(x.versao) FROM fraseologias x WHERE x.familia_id = f.familia_id)'];
+      // Biblioteca: a última versão de cada código. `vigentes`: a última versão APROVADA de cada código (P50: ela
+      // vale até a seguinte ser aprovada, mesmo com uma versão nova em rascunho), para escolher texto na Ação.
+      const where: string[] = [
+        f.vigentes
+          ? "f.status = 'aprovada' AND f.versao = (SELECT max(x.versao) FROM fraseologias x WHERE x.familia_id = f.familia_id AND x.status = 'aprovada')"
+          : 'f.versao = (SELECT max(x.versao) FROM fraseologias x WHERE x.familia_id = f.familia_id)',
+      ];
       const p: unknown[] = [];
       const add = (sql: string, v: unknown) => {
         p.push(v);
