@@ -22,6 +22,7 @@ export default defineConfig({
       STORAGE_DIR: join(tmpdir(), 'crm-teste-arquivos'),
       EMAIL_CAIXA_DIR: join(tmpdir(), 'crm-teste-caixa'),
       WEB_URL: 'http://web.teste',
+      LLM_PROVEDOR: 'fake',
     },
   },
 });

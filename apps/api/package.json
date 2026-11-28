@@ -16,9 +16,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@crm/contracts": "workspace:*",
+    "@crm/fraseologia": "workspace:*",
     "@crm/leads": "workspace:*",
+    "@crm/sms-counter": "workspace:*",
     "@crm/sql-guard": "workspace:*",
+    "@crm/ui": "workspace:*",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",

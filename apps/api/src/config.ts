@@ -34,6 +34,9 @@ const Esquema = z.object({
   SENHA_VAZADA_HIBP: booleano,
   LIMITE_LINHAS_PADRAO: z.coerce.number().int().positive().default(100_000),
   EMAIL_CAIXA_DIR: z.string().default(resolve(RAIZ, '.data/caixa-saida')),
+  // Fraseologia (doc 04 §5): fake por padrão, sem rede. "anthropic" usa o SDK oficial (credencial do ambiente).
+  LLM_PROVEDOR: z.enum(['fake', 'anthropic']).default('fake'),
+  LLM_MODELO: z.string().trim().min(1).default('claude-opus-5-5'),
 });
 
 export type Config = z.infer<typeof Esquema> & {

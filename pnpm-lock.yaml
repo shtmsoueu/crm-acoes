@@ -38,12 +38,21 @@ importers:
       '@crm/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@crm/fraseologia':
+        specifier: workspace:*
+        version: link:../../packages/fraseologia
       '@crm/leads':
         specifier: workspace:*
         version: link:../../packages/leads
+      '@crm/sms-counter':
+        specifier: workspace:*
+        version: link:../../packages/sms-counter
       '@crm/sql-guard':
         specifier: workspace:*
         version: link:../../packages/sql-guard
+      '@crm/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)

@@ -25,7 +25,10 @@
     "TRUST_PROXY",
     "TEST_MSSQL_URL",
     "MIGRATION_DATABASE_URL",
-    "TEST_PG"
+    "TEST_PG",
+    "LLM_PROVEDOR",
+    "LLM_MODELO",
+    "ANTHROPIC_API_KEY"
   ],
   "tasks": {
     "build": {
