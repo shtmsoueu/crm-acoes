@@ -11,6 +11,8 @@ import { api } from '@/lib/api';
 
 const MENU: { href: string; rotulo: string; permissao: Permissao }[] = [
   { href: '/segmentos', rotulo: 'Segmentos', permissao: 'ver' },
+  { href: '/fraseologia', rotulo: 'Fraseologia', permissao: 'ver' },
+  { href: '/marcas', rotulo: 'Marcas', permissao: 'ver' },
   { href: '/conexoes', rotulo: 'Conexões', permissao: 'ver' },
   { href: '/bancos-origem', rotulo: 'Bancos de origem', permissao: 'ver' },
   { href: '/supressoes', rotulo: 'Supressões', permissao: 'conexoes_bd' },

@@ -538,3 +538,47 @@
   gap: var(--crm-esp-3);
   padding: var(--crm-esp-2) var(--crm-esp-5);
 }
+
+/* ---------- 12. Simulador de SMS (doc 04 §7). Moldura neutra: a cor do credor não entra aqui (DV-08) ---------- */
+.crm-celular {
+  width: 100%;
+  max-width: 320px;
+  padding: var(--crm-esp-3) var(--crm-esp-2) var(--crm-esp-4);
+  border-radius: var(--crm-raio-lg);
+  background: var(--crm-neutro-tinta);
+}
+.crm-celular__tela {
+  display: flex;
+  flex-direction: column;
+  gap: var(--crm-esp-2);
+  min-height: 380px;
+  padding: var(--crm-esp-3);
+  border-radius: var(--crm-raio-md);
+  background: var(--crm-superficie-pagina);
+}
+.crm-celular__remetente {
+  padding-bottom: var(--crm-esp-2);
+  border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
+  text-align: center;
+  font-size: var(--crm-fs-pequeno);
+  font-weight: var(--crm-peso-semibold);
+  color: var(--crm-texto-principal);
+}
+.crm-celular__balao {
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 10px 12px;
+  border-radius: var(--crm-raio-md);
+  background: var(--crm-superficie-card);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  color: var(--crm-texto-principal);
+  font-size: var(--crm-fs-corpo);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.crm-celular__contador {
+  margin-top: auto;
+  font-size: var(--crm-fs-pequeno);
+  color: var(--crm-texto-secundario);
+  text-align: right;
+}

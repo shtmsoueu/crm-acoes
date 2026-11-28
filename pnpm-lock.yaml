@@ -138,6 +138,9 @@ importers:
       '@crm/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@crm/sms-counter':
+        specifier: workspace:*
+        version: link:../../packages/sms-counter
       '@crm/ui':
         specifier: workspace:*
         version: link:../../packages/ui
