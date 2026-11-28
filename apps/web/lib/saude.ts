@@ -1,6 +1,6 @@
 import { SaudeApi, type SaudePontaAPonta } from '@crm/contracts';
 
-const API_URL = process.env.API_URL ?? 'http://localhost:3001';
+const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
 export interface OpcoesSaude {
   /** Tempo total para a API responder antes de ser marcada como indisponível. Fica abaixo dos 10 s do e2e:health. */

@@ -14,5 +14,7 @@ import { fileURLToPath } from 'node:url';
 const arquivoEnv = fileURLToPath(new URL('../../../.env', import.meta.url));
 // Como no --env-file: variáveis já definidas no ambiente não são sobrescritas.
 if (existsSync(arquivoEnv)) process.loadEnvFile(arquivoEnv);
+// Em desenvolvimento a API escuta só na própria máquina (acesso de fora: túnel SSH). HOST no .env muda isso.
+process.env.HOST ||= '127.0.0.1';
 
 await import('../dist/main.js');

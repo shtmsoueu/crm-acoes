@@ -42,7 +42,7 @@ pnpm db:migrate               # cria tabelas, RLS e ativa o papel crm_app
 pnpm db:local
 
 # Em outro terminal
-pnpm dev                      # web :3000 · api :3001 · worker (exige Redis)
+pnpm dev                      # web :3000 · api :3001 (só em 127.0.0.1) · worker
 ```
 
 Para a API e o web em modo produção, rode `pnpm --filter @crm/api start` e `pnpm --filter @crm/web start`.
