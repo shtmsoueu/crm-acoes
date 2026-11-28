@@ -201,7 +201,7 @@ Cenários simulados contra O4:
 | **DV-09** | Cores de **fase** (M3) com texto corrigido: Antecipação `#2F6FDE` (branco) · Preventivo `#D99A00` (**Tinta**) · Atraso `#E2702B` (**Tinta**) · Último aviso `#D23C3C` (branco) · Quebra `#2A2F36` (branco) · Pós-quebra `#7A4FD0` (branco). Comparativo de **carteiras**: Carrefour `#0F6F7A`, Serasa `#2E7D4F`, ARC4 `#3D4DB7`. **Uma codificação de cor por visual** | M3 + A1 + E3 | Paleta categórica de M1 | Paleta de M1 colide com as fases |
 | **DV-10** | Cor nunca é sinal único: selo de fase com rótulo; variação com ▲▼ e valor | C4 | — | Consenso + WCAG 1.4.1 |
 | **DV-11** | Padrão de painel (M4): KPI na 1ª dobra (padrão / destaque suave / destaque forte, no máximo 1 forte por linha), funil em cascata, legenda só de cálculo, dado ausente não aparece, estimativa com selo `ESTIMATIVA` | M4 + C8 | — | Já testado com dados reais (Daily, Painel G1) |
-| **DV-12** | Squircle (raio 16,8%) e CTA com seta "→" mantidos **como assinatura visual do produto** (botão primário e ícones de app) | M1 | — | Elemento proprietário do sistema, não de nenhum credor |
+| **DV-12** | Squircle (raio 16,8%) **só no ícone do produto**; CTA com seta "→" no botão primário, que segue `raio-sm` (8 px) como nos tokens (`botao-primario.raio`). Ambos mantidos **como assinatura visual do produto** | M1 | Squircle no botão primário | Elemento proprietário do sistema, não de nenhum credor; botão alinhado à escala de raios (DV-04) e aos tokens |
 
 ### 8.2 Decisões conceituais (DC)
 
