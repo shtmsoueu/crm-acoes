@@ -1,0 +1,35 @@
+{
+  "name": "@crm/fraseologia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Motor de fraseologia: validador deterministico (DF-01/DF-03/DF-04), prompt sem dados de lead, LlmProvider abstrato com fake e loop de regeneracao",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@crm/contracts": "workspace:*",
+    "@crm/sms-counter": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "tsup": "^9.0.0",
+    "vitest": "^5.1.2"
+  }
+}
