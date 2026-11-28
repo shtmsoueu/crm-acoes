@@ -46,7 +46,10 @@ export class ExecutorJobs {
   }
 
   private async reservar(id: string | null): Promise<Reserva | null> {
-    const { rows } = await this.d.banco.pool.query<Reserva>('SELECT id, tenant_id, tipo FROM jobs_reservar($1)', [id]);
+    const { rows } = await this.d.banco.pool.query<Reserva>(
+      'SELECT id, tenant_id, tipo FROM jobs_reservar($1)',
+      [id],
+    );
     return rows[0] ?? null;
   }
 
@@ -72,41 +75,84 @@ export class ExecutorJobs {
 
   private async executar(r: Reserva): Promise<void> {
     const banco = this.d.banco;
-    const job = await banco.comTenant(r.tenant_id, async (c) => (await c.query<{ entrada: Record<string, unknown>; criado_por: string; acao_id: string | null }>('SELECT entrada, criado_por, acao_id FROM jobs WHERE id = $1', [r.id])).rows[0]!);
-    const s: SessaoAtual = { tenantId: r.tenant_id, usuarioId: job.criado_por, sessaoId: '', papel: 'analista', nome: '', email: '', empresa: '' };
+    const job = await banco.comTenant(
+      r.tenant_id,
+      async (c) =>
+        (
+          await c.query<{ entrada: Record<string, unknown>; criado_por: string; acao_id: string | null }>(
+            'SELECT entrada, criado_por, acao_id FROM jobs WHERE id = $1',
+            [r.id],
+          )
+        ).rows[0]!,
+    );
+    const s: SessaoAtual = {
+      tenantId: r.tenant_id,
+      usuarioId: job.criado_por,
+      sessaoId: '',
+      papel: 'analista',
+      nome: '',
+      email: '',
+      empresa: '',
+    };
     let ultimo = 0;
     const progresso: Progresso = async (percentual, etapa) => {
       // Sinal de vida + progresso; no máximo a cada 300 ms para não martelar o banco.
       if (Date.now() - ultimo < 300 && percentual < 100) return;
       ultimo = Date.now();
       await banco.comTenant(r.tenant_id, (c) =>
-        c.query('UPDATE jobs SET progresso = GREATEST(progresso, $2), etapa = $3, atualizado_em = now() WHERE id = $1', [r.id, Math.min(99, Math.max(0, Math.round(percentual))), etapa]),
+        c.query(
+          'UPDATE jobs SET progresso = GREATEST(progresso, $2), etapa = $3, atualizado_em = now() WHERE id = $1',
+          [r.id, Math.min(99, Math.max(0, Math.round(percentual))), etapa],
+        ),
       );
     };
     const inicio = Date.now();
     try {
       const resultado = await this.processar(r, s, job.entrada, job.acao_id, progresso);
       await banco.comTenant(r.tenant_id, (c) =>
-        c.query("UPDATE jobs SET status = 'concluido', progresso = 100, etapa = 'Concluído', resultado = $2, concluido_em = now(), atualizado_em = now() WHERE id = $1", [r.id, JSON.stringify(resultado)]),
+        c.query(
+          "UPDATE jobs SET status = 'concluido', progresso = 100, etapa = 'Concluído', resultado = $2, concluido_em = now(), atualizado_em = now() WHERE id = $1",
+          [r.id, JSON.stringify(resultado)],
+        ),
       );
       console.info(`[jobs] ${r.tipo} ${r.id} concluído em ${((Date.now() - inicio) / 1000).toFixed(1)} s`);
     } catch (erro) {
       const mensagem = mensagemDeErro(erro);
-      if (!(erro instanceof ErroJob) && !(erro instanceof HttpException)) console.error(`[jobs] ${r.tipo} ${r.id} falhou:`, (erro as Error)?.stack ?? erro);
+      if (!(erro instanceof ErroJob) && !(erro instanceof HttpException))
+        console.error(`[jobs] ${r.tipo} ${r.id} falhou:`, (erro as Error)?.stack ?? erro);
       await banco.comTenant(r.tenant_id, async (c) => {
-        await c.query("UPDATE jobs SET status = 'falhou', erro = $2, concluido_em = now(), atualizado_em = now() WHERE id = $1", [r.id, mensagem]);
-        await auditar(c, { tenantId: r.tenant_id, usuarioId: job.criado_por, acao: 'job.falhou', entidade: 'job', entidadeId: r.id, metadados: { tipo: r.tipo, erro: mensagem } });
+        await c.query(
+          "UPDATE jobs SET status = 'falhou', erro = $2, concluido_em = now(), atualizado_em = now() WHERE id = $1",
+          [r.id, mensagem],
+        );
+        await auditar(c, {
+          tenantId: r.tenant_id,
+          usuarioId: job.criado_por,
+          acao: 'job.falhou',
+          entidade: 'job',
+          entidadeId: r.id,
+          metadados: { tipo: r.tipo, erro: mensagem },
+        });
       });
     }
   }
 
-  private async processar(r: Reserva, s: SessaoAtual, entrada: Record<string, unknown>, acaoId: string | null, progresso: Progresso): Promise<unknown> {
+  private async processar(
+    r: Reserva,
+    s: SessaoAtual,
+    entrada: Record<string, unknown>,
+    acaoId: string | null,
+    progresso: Progresso,
+  ): Promise<unknown> {
     switch (r.tipo) {
       case 'snapshot':
         return this.dados.criarSnapshot(
           s,
           String(entrada.segmentoId),
-          { parametros: (entrada.parametros ?? {}) as Record<string, string | number | boolean | null>, versao: entrada.versao as number | undefined },
+          {
+            parametros: (entrada.parametros ?? {}) as Record<string, string | number | boolean | null>,
+            versao: entrada.versao as number | undefined,
+          },
           null,
           { acaoId, progresso },
         );
@@ -129,22 +175,38 @@ export class ExecutorJobs {
    */
   async manutencao(): Promise<{ abandonados: number; expirados: number }> {
     const banco = this.d.banco;
-    const abandonados = (await banco.pool.query<{ n: number }>('SELECT jobs_encerrar_abandonados() AS n')).rows[0]?.n ?? 0;
-    const vencidos = (await banco.pool.query<{ id: string; tenant_id: string }>('SELECT id, tenant_id FROM exportacoes_expiradas(100)')).rows;
+    const abandonados =
+      (await banco.pool.query<{ n: number }>('SELECT jobs_encerrar_abandonados() AS n')).rows[0]?.n ?? 0;
+    const vencidos = (
+      await banco.pool.query<{ id: string; tenant_id: string }>(
+        'SELECT id, tenant_id FROM exportacoes_expiradas(100)',
+      )
+    ).rows;
     for (const v of vencidos) {
       const chaves = await banco.comTenant(v.tenant_id, async (c) => {
-        const e = (await c.query<{ arquivos: { chave: string | null }[]; excecoes: { chave: string | null } }>("SELECT arquivos, excecoes FROM action_exports WHERE id = $1 AND status = 'pronta' FOR UPDATE", [v.id])).rows[0];
+        const e = (
+          await c.query<{ arquivos: { chave: string | null }[]; excecoes: { chave: string | null } }>(
+            "SELECT arquivos, excecoes FROM action_exports WHERE id = $1 AND status = 'pronta' FOR UPDATE",
+            [v.id],
+          )
+        ).rows[0];
         if (!e) return [];
         const semChave = <T extends { chave: string | null }>(a: T) => ({ ...a, chave: null });
-        await c.query("UPDATE action_exports SET status = 'expirada', removido_em = now(), arquivos = $2, excecoes = $3 WHERE id = $1", [
-          v.id,
-          JSON.stringify(e.arquivos.map(semChave)),
-          JSON.stringify(semChave(e.excecoes)),
-        ]);
-        await auditar(c, { tenantId: v.tenant_id, usuarioId: null, acao: 'exportacao.arquivos_removidos', entidade: 'action_export', entidadeId: v.id });
+        await c.query(
+          "UPDATE action_exports SET status = 'expirada', removido_em = now(), arquivos = $2, excecoes = $3 WHERE id = $1",
+          [v.id, JSON.stringify(e.arquivos.map(semChave)), JSON.stringify(semChave(e.excecoes))],
+        );
+        await auditar(c, {
+          tenantId: v.tenant_id,
+          usuarioId: null,
+          acao: 'exportacao.arquivos_removidos',
+          entidade: 'action_export',
+          entidadeId: v.id,
+        });
         return [...e.arquivos.map((a) => a.chave), e.excecoes.chave].filter((x): x is string => Boolean(x));
       });
-      for (const chave of chaves) await this.d.armazenamento.remover(v.tenant_id, chave).catch(() => undefined);
+      for (const chave of chaves)
+        await this.d.armazenamento.remover(v.tenant_id, chave).catch(() => undefined);
     }
     return { abandonados, expirados: vencidos.length };
   }

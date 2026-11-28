@@ -1,10 +1,33 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type {} from 'multer';
 import { AcaoEntrada, ExecutarSegmento, PerfilExportacaoEntrada } from '@crm/contracts';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { ErroApi, HttpStatus, Ip, Publico, Requer, Sessao, ValidacaoZod, type SessaoAtual } from '../comum/http.js';
+import {
+  ErroApi,
+  HttpStatus,
+  Ip,
+  Publico,
+  Requer,
+  Sessao,
+  ValidacaoZod,
+  type SessaoAtual,
+} from '../comum/http.js';
 import { TAMANHO_MAXIMO_ARQUIVO } from '../dados/conectores/arquivo.js';
 import { AcoesService } from './acoes.service.js';
 
@@ -30,7 +53,11 @@ export class AcoesController {
   @Post('acoes')
   @Requer('criar_acao')
   @HttpCode(201)
-  criar(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(AcaoEntrada)) d: z.output<typeof AcaoEntrada>, @Ip() ip: string | null) {
+  criar(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(AcaoEntrada)) d: z.output<typeof AcaoEntrada>,
+    @Ip() ip: string | null,
+  ) {
     return this.acoes.criar(s, d, ip);
   }
 
@@ -42,7 +69,12 @@ export class AcoesController {
 
   @Put('acoes/:id')
   @Requer('criar_acao')
-  atualizar(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(AcaoEntrada)) d: z.output<typeof AcaoEntrada>, @Ip() ip: string | null) {
+  atualizar(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(AcaoEntrada)) d: z.output<typeof AcaoEntrada>,
+    @Ip() ip: string | null,
+  ) {
     return this.acoes.atualizar(s, id, d, ip);
   }
 
@@ -58,7 +90,12 @@ export class AcoesController {
   @Post('acoes/:id/snapshot')
   @Requer('criar_acao')
   @HttpCode(202)
-  snapshot(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(ExecutarSegmento)) d: z.output<typeof ExecutarSegmento>, @Ip() ip: string | null) {
+  snapshot(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(ExecutarSegmento)) d: z.output<typeof ExecutarSegmento>,
+    @Ip() ip: string | null,
+  ) {
     return this.acoes.pedirSnapshot(s, id, d, ip);
   }
 
@@ -87,7 +124,12 @@ export class AcoesController {
     @Body(new ValidacaoZod(MapeamentoForm)) m: z.infer<typeof MapeamentoForm>,
     @Ip() ip: string | null,
   ) {
-    if (!arquivo) throw new ErroApi(HttpStatus.BAD_REQUEST, 'arquivo_ausente', 'Envie o arquivo de retorno (CSV ou XLSX).');
+    if (!arquivo)
+      throw new ErroApi(
+        HttpStatus.BAD_REQUEST,
+        'arquivo_ausente',
+        'Envie o arquivo de retorno (CSV ou XLSX).',
+      );
     return this.acoes.enviarRetorno(s, id, arquivo, m, ip);
   }
 
@@ -137,7 +179,11 @@ export class AcoesController {
   @Post('perfis-exportacao')
   @Requer('exportar')
   @HttpCode(201)
-  criarPerfil(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(PerfilExportacaoEntrada)) p: z.output<typeof PerfilExportacaoEntrada>, @Ip() ip: string | null) {
+  criarPerfil(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(PerfilExportacaoEntrada)) p: z.output<typeof PerfilExportacaoEntrada>,
+    @Ip() ip: string | null,
+  ) {
     return this.acoes.criarPerfil(s, p, ip);
   }
 

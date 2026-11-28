@@ -93,10 +93,21 @@ export async function gerarMailing(
   if (bloqueios.length) throw new ErroJob(bloqueios.join(' '));
 
   const { suprimidos, invalidos } = await d.banco.comTenant(s.tenantId, async (c) => {
-    const sup = (await c.query<{ tipo: string; valor_hash: Buffer }>("SELECT tipo, valor_hash FROM suppression_list WHERE tipo IN ('telefone', 'documento')")).rows;
-    const inv = (await c.query<{ telefone_hash: Buffer }>('SELECT telefone_hash FROM telefones_invalidos WHERE ocorrencias >= 2')).rows;
+    const sup = (
+      await c.query<{ tipo: string; valor_hash: Buffer }>(
+        "SELECT tipo, valor_hash FROM suppression_list WHERE tipo IN ('telefone', 'documento')",
+      )
+    ).rows;
+    const inv = (
+      await c.query<{ telefone_hash: Buffer }>(
+        'SELECT telefone_hash FROM telefones_invalidos WHERE ocorrencias >= 2',
+      )
+    ).rows;
     return {
-      suprimidos: { telefone: new Set(sup.filter((x) => x.tipo === 'telefone').map((x) => hex(x.valor_hash))), documento: new Set(sup.filter((x) => x.tipo === 'documento').map((x) => hex(x.valor_hash))) },
+      suprimidos: {
+        telefone: new Set(sup.filter((x) => x.tipo === 'telefone').map((x) => hex(x.valor_hash))),
+        documento: new Set(sup.filter((x) => x.tipo === 'documento').map((x) => hex(x.valor_hash))),
+      },
       invalidos: new Set(inv.map((x) => hex(x.telefone_hash))),
     };
   });
@@ -145,7 +156,14 @@ class Execucao {
   private readonly prontas: { conteudo: string[]; linhas: number }[] = [];
   private readonly arquivos: ArquivoMailing[] = [];
   private readonly gravados: string[] = [];
-  private readonly rastreio: { ordem: number; leadOrdem: number; hash: Buffer; variacao: string; cod: string; estrato: string | null }[] = [];
+  private readonly rastreio: {
+    ordem: number;
+    leadOrdem: number;
+    hash: Buffer;
+    variacao: string;
+    cod: string;
+    estrato: string | null;
+  }[] = [];
 
   constructor(
     private readonly d: DependenciasMailing,
@@ -161,14 +179,18 @@ class Execucao {
       ctx.variacoes.map((v) => v.rotulo),
       `${ctx.acao.id}:${ctx.snapshot!.id}`,
     );
-    this.precisaCpf = ctx.marcadores.has('cpf_final') || (ctx.perfil?.colunas ?? []).some((c) => c.campo === 'cpf_final');
+    this.precisaCpf =
+      ctx.marcadores.has('cpf_final') || (ctx.perfil?.colunas ?? []).some((c) => c.campo === 'cpf_final');
     for (const v of ctx.variacoes) this.porVariacao[v.rotulo] = { codModelo: v.codigo, linhas: 0 };
   }
 
   async percorrer(r: pg.PoolClient, w: pg.PoolClient | null): Promise<void> {
     const total = this.ctx.snapshot!.total;
     const cursor = r.query(
-      new Cursor<LinhaSnapshot>('SELECT ordem, cpf_cnpj_hash, cpf_cnpj_cifrado, lead FROM snapshot_leads WHERE snapshot_id = $1 ORDER BY ordem', [this.ctx.snapshot!.id]),
+      new Cursor<LinhaSnapshot>(
+        'SELECT ordem, cpf_cnpj_hash, cpf_cnpj_cifrado, lead FROM snapshot_leads WHERE snapshot_id = $1 ORDER BY ordem',
+        [this.ctx.snapshot!.id],
+      ),
     );
     try {
       for (;;) {
@@ -179,7 +201,10 @@ class Execucao {
           if (this.rastreio.length >= LOTE_GRAVACAO) await this.gravarRastreio(w);
           await this.esvaziarPartesCheias();
         }
-        await this.o.progresso(5 + Math.floor((this.leads / Math.max(1, total)) * (w ? 85 : 90)), `${this.leads.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} leads`);
+        await this.o.progresso(
+          5 + Math.floor((this.leads / Math.max(1, total)) * (w ? 85 : 90)),
+          `${this.leads.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} leads`,
+        );
       }
     } finally {
       await cursor.close();
@@ -190,8 +215,20 @@ class Execucao {
     }
   }
 
-  private excecao(leadOrdem: number, lead: LinhaSnapshot['lead'], e164: string | null, motivo: MotivoExcecao, detalhe = '') {
-    this.excecoes.push({ leadOrdem, idCliente: lead.id_externo, telefone: e164 ? mascararTelefone(e164) : '', motivo, detalhe });
+  private excecao(
+    leadOrdem: number,
+    lead: LinhaSnapshot['lead'],
+    e164: string | null,
+    motivo: MotivoExcecao,
+    detalhe = '',
+  ) {
+    this.excecoes.push({
+      leadOrdem,
+      idCliente: lead.id_externo,
+      telefone: e164 ? mascararTelefone(e164) : '',
+      motivo,
+      detalhe,
+    });
     this.porMotivo[motivo] = (this.porMotivo[motivo] ?? 0) + 1;
   }
 
@@ -200,7 +237,10 @@ class Execucao {
     const lead = l.lead;
     const { acao } = this.ctx;
     const celulares = lead.telefones.filter((t) => t.celular).map((t) => t.e164);
-    const candidatos = acao.regra_telefone === 'melhor_celular' ? celulares.slice(0, 1) : celulares.slice(0, acao.max_telefones);
+    const candidatos =
+      acao.regra_telefone === 'melhor_celular'
+        ? celulares.slice(0, 1)
+        : celulares.slice(0, acao.max_telefones);
     if (candidatos.length === 0) {
       this.excecao(l.ordem, lead, null, 'sem_celular');
       return;
@@ -231,8 +271,11 @@ class Execucao {
 
       const rotulo = this.ab.atribuir(estrato);
       const variacao = this.variacoes.get(rotulo)!;
-      const whatsapp = this.ctx.whatsapps.length ? this.ctx.whatsapps[this.whatsappIndice % this.ctx.whatsapps.length]! : null;
-      if (this.precisaCpf && cpf === null) cpf = this.d.cifra.decifrar(this.s.tenantId, l.cpf_cnpj_cifrado).toString('utf8');
+      const whatsapp = this.ctx.whatsapps.length
+        ? this.ctx.whatsapps[this.whatsappIndice % this.ctx.whatsapps.length]!
+        : null;
+      if (this.precisaCpf && cpf === null)
+        cpf = this.d.cifra.decifrar(this.s.tenantId, l.cpf_cnpj_cifrado).toString('utf8');
       const valores: Record<string, string | null> = {
         primeiro_nome: lead.primeiro_nome,
         cpf_final: cpf ? cpfFinal(cpf) : null,
@@ -259,24 +302,48 @@ class Execucao {
       this.linhas++;
       this.whatsappIndice++;
       this.porVariacao[rotulo]!.linhas++;
-      if (whatsapp) this.porWhatsapp[formatarTelefoneVisivel(whatsapp)] = (this.porWhatsapp[formatarTelefoneVisivel(whatsapp)] ?? 0) + 1;
+      if (whatsapp)
+        this.porWhatsapp[formatarTelefoneVisivel(whatsapp)] =
+          (this.porWhatsapp[formatarTelefoneVisivel(whatsapp)] ?? 0) + 1;
       if (estrato !== null) {
         this.porEstrato[estrato] ??= {};
         this.porEstrato[estrato][rotulo] = (this.porEstrato[estrato][rotulo] ?? 0) + 1;
       }
-      if (!this.maior || avaliacao.unidades > this.maior.unidades) this.maior = { unidades: avaliacao.unidades, codModelo: variacao.codigo, texto };
-      if (this.amostra.length < TAMANHO_AMOSTRA) this.amostra.push({ telefone: mascararTelefone(e164), codModelo: variacao.codigo, variacao: rotulo, texto, unidades: avaliacao.unidades });
+      if (!this.maior || avaliacao.unidades > this.maior.unidades)
+        this.maior = { unidades: avaliacao.unidades, codModelo: variacao.codigo, texto };
+      if (this.amostra.length < TAMANHO_AMOSTRA)
+        this.amostra.push({
+          telefone: mascararTelefone(e164),
+          codModelo: variacao.codigo,
+          variacao: rotulo,
+          texto,
+          unidades: avaliacao.unidades,
+        });
 
       if (this.o.gravar) {
         this.escreverLinha({ e164, texto, variacao, rotulo, valores, lead });
-        this.rastreio.push({ ordem: this.linhas, leadOrdem: l.ordem, hash, variacao: rotulo, cod: variacao.codigo, estrato });
+        this.rastreio.push({
+          ordem: this.linhas,
+          leadOrdem: l.ordem,
+          hash,
+          variacao: rotulo,
+          cod: variacao.codigo,
+          estrato,
+        });
       }
     }
   }
 
   // ---------------------------------------------------------------- arquivo
 
-  private escreverLinha(x: { e164: string; texto: string; variacao: ContextoAcao['variacoes'][number]; rotulo: string; valores: Record<string, string | null>; lead: LinhaSnapshot['lead'] }) {
+  private escreverLinha(x: {
+    e164: string;
+    texto: string;
+    variacao: ContextoAcao['variacoes'][number];
+    rotulo: string;
+    valores: Record<string, string | null>;
+    lead: LinhaSnapshot['lead'];
+  }) {
     const perfil = this.ctx.perfil!;
     const mapa: Record<CampoMailing, string> = {
       telefone: formatarTelefone(x.e164, perfil.formatoTelefone),
@@ -298,8 +365,20 @@ class Execucao {
       janela: this.ctx.janelaTexto,
       fixo: '',
     };
-    if (this.partesLinhas === 0 && perfil.cabecalho) this.parte.push(linhaCsv(perfil.colunas.map((c) => c.titulo), perfil.delimitador));
-    this.parte.push(linhaCsv(perfil.colunas.map((c) => (c.campo === 'fixo' ? (c.valor ?? '') : mapa[c.campo])), perfil.delimitador, { semProtecao: this.colunasTelefone }));
+    if (this.partesLinhas === 0 && perfil.cabecalho)
+      this.parte.push(
+        linhaCsv(
+          perfil.colunas.map((c) => c.titulo),
+          perfil.delimitador,
+        ),
+      );
+    this.parte.push(
+      linhaCsv(
+        perfil.colunas.map((c) => (c.campo === 'fixo' ? (c.valor ?? '') : mapa[c.campo])),
+        perfil.delimitador,
+        { semProtecao: this.colunasTelefone },
+      ),
+    );
     this.partesLinhas++;
     // Limite exato do perfil: a parte fecha na linha N (doc 05 §2, "divide em partes automaticamente").
     if (this.partesLinhas >= perfil.limiteLinhas) this.separarParte();
@@ -313,7 +392,9 @@ class Execucao {
   }
 
   private get colunasTelefone(): number[] {
-    return this.ctx.perfil!.colunas.flatMap((c, i) => (c.campo === 'telefone' || c.campo === 'whatsapp' ? [i] : []));
+    return this.ctx.perfil!.colunas.flatMap((c, i) =>
+      c.campo === 'telefone' || c.campo === 'whatsapp' ? [i] : [],
+    );
   }
 
   private async esvaziarPartesCheias() {
@@ -333,7 +414,11 @@ class Execucao {
     await this.d.armazenamento.gravar(this.s.tenantId, chave, conteudo);
     this.gravados.push(chave);
     this.arquivos.push({
-      nome: nomeArquivo(perfil.nomeArquivo, { credor: this.ctx.kit.nome, acao: this.ctx.acao.nome, data: this.hoje, parte: numero }, perfil.formato),
+      nome: nomeArquivo(
+        perfil.nomeArquivo,
+        { credor: this.ctx.kit.nome, acao: this.ctx.acao.nome, data: this.hoje, parte: numero },
+        perfil.formato,
+      ),
       chave,
       linhas: p.linhas,
       bytes: conteudo.length,
@@ -347,12 +432,21 @@ class Execucao {
     await w.query(
       `INSERT INTO export_linhas (export_id, tenant_id, ordem, lead_ordem, telefone_hash, variacao, cod_modelo, estrato)
        SELECT $1, app_tenant_id(), o, l, h, v, c, e FROM unnest($2::int[], $3::int[], $4::bytea[], $5::text[], $6::text[], $7::text[]) AS t(o, l, h, v, c, e)`,
-      [this.exportacaoId, lote.map((x) => x.ordem), lote.map((x) => x.leadOrdem), lote.map((x) => x.hash), lote.map((x) => x.variacao), lote.map((x) => x.cod), lote.map((x) => x.estrato)],
+      [
+        this.exportacaoId,
+        lote.map((x) => x.ordem),
+        lote.map((x) => x.leadOrdem),
+        lote.map((x) => x.hash),
+        lote.map((x) => x.variacao),
+        lote.map((x) => x.cod),
+        lote.map((x) => x.estrato),
+      ],
     );
   }
 
   async descartarArquivos() {
-    for (const chave of this.gravados) await this.d.armazenamento.remover(this.s.tenantId, chave).catch(() => undefined);
+    for (const chave of this.gravados)
+      await this.d.armazenamento.remover(this.s.tenantId, chave).catch(() => undefined);
   }
 
   // ---------------------------------------------------------------- saída
@@ -382,24 +476,41 @@ class Execucao {
     await this.o.progresso(92, 'Gravando o relatório de exceções e o manifesto');
     const perfil = this.ctx.perfil!;
     const rel = [linhaCsv(['lead', 'id_cliente', 'telefone', 'motivo', 'detalhe'], ';')];
-    for (const e of this.excecoes) rel.push(linhaCsv([String(e.leadOrdem), e.idCliente, e.telefone, ROTULO_MOTIVO_EXCECAO[e.motivo], e.detalhe], ';'));
+    for (const e of this.excecoes)
+      rel.push(
+        linhaCsv(
+          [String(e.leadOrdem), e.idCliente, e.telefone, ROTULO_MOTIVO_EXCECAO[e.motivo], e.detalhe],
+          ';',
+        ),
+      );
     const conteudoRel = codificar(rel.join(''), 'utf8');
     const chaveRel = `mailing-${this.exportacaoId}-excecoes.bin`;
     await this.d.armazenamento.gravar(this.s.tenantId, chaveRel, conteudoRel);
     this.gravados.push(chaveRel);
     const excecoes: ArquivoMailing = {
-      nome: nomeArquivo(`excecoes_${perfil.nomeArquivo.replace(/_?\{parte\}/, '')}`, { credor: this.ctx.kit.nome, acao: this.ctx.acao.nome, data: this.hoje, parte: '' }, 'csv'),
+      nome: nomeArquivo(
+        `excecoes_${perfil.nomeArquivo.replace(/_?\{parte\}/, '')}`,
+        { credor: this.ctx.kit.nome, acao: this.ctx.acao.nome, data: this.hoje, parte: '' },
+        'csv',
+      ),
       chave: chaveRel,
       linhas: this.excecoes.length,
       bytes: conteudoRel.length,
       sha256: createHash('sha256').update(conteudoRel).digest('hex'),
     };
 
-    const usuario = (await w.query<{ nome: string }>('SELECT nome FROM users WHERE id = $1', [this.s.usuarioId])).rows[0];
+    const usuario = (
+      await w.query<{ nome: string }>('SELECT nome FROM users WHERE id = $1', [this.s.usuarioId])
+    ).rows[0];
     const q = this.qualidade();
     const geradoEm = new Date();
     const expiraEm = new Date(geradoEm.getTime() + this.d.config.MAILING_DIAS_ARQUIVO * 86_400_000);
-    const semChave = (a: ArquivoMailing) => ({ nome: a.nome, linhas: a.linhas, bytes: a.bytes, sha256: a.sha256 });
+    const semChave = (a: ArquivoMailing) => ({
+      nome: a.nome,
+      linhas: a.linhas,
+      bytes: a.bytes,
+      sha256: a.sha256,
+    });
     // Manifesto: sem dado de lead (só contagens, códigos e hashes). Fica guardado depois que os arquivos expiram.
     const manifesto = {
       versao: 1,
@@ -407,12 +518,45 @@ class Execucao {
       geradoEm: geradoEm.toISOString(),
       geradoPor: { id: this.s.usuarioId, nome: usuario?.nome ?? null },
       expiraEm: expiraEm.toISOString(),
-      acao: { id: this.ctx.acao.id, nome: this.ctx.acao.nome, fase: this.ctx.acao.fase, canal: this.ctx.acao.canal, regraTelefone: this.ctx.acao.regra_telefone, maxTelefones: this.ctx.acao.max_telefones },
+      acao: {
+        id: this.ctx.acao.id,
+        nome: this.ctx.acao.nome,
+        fase: this.ctx.acao.fase,
+        canal: this.ctx.acao.canal,
+        regraTelefone: this.ctx.acao.regra_telefone,
+        maxTelefones: this.ctx.acao.max_telefones,
+      },
       credor: { brandKitId: this.ctx.kit.id, nome: this.ctx.kit.nome, autorizadoAte: this.ctx.autorizadoAte },
-      segmento: { id: this.ctx.segmento.id, nome: this.ctx.segmento.nome, versao: this.ctx.snapshot!.versaoSegmento },
-      snapshot: { id: this.ctx.snapshot!.id, criadoEm: this.ctx.snapshot!.criadoEm, leads: this.ctx.snapshot!.total },
-      fraseologias: this.ctx.variacoes.map((v) => ({ variacao: v.rotulo, codModelo: v.codigo, versao: v.versao, id: v.fraseologiaId, aprovadoPor: v.aprovadoPor, aprovadoEm: v.aprovadoEm })),
-      perfil: { id: perfil.id, nome: perfil.nome, plataforma: perfil.plataforma, formato: perfil.formato, delimitador: perfil.delimitador, codificacao: perfil.codificacao, colunas: perfil.colunas, formatoTelefone: perfil.formatoTelefone, modoMensagem: perfil.modoMensagem, limiteLinhas: perfil.limiteLinhas },
+      segmento: {
+        id: this.ctx.segmento.id,
+        nome: this.ctx.segmento.nome,
+        versao: this.ctx.snapshot!.versaoSegmento,
+      },
+      snapshot: {
+        id: this.ctx.snapshot!.id,
+        criadoEm: this.ctx.snapshot!.criadoEm,
+        leads: this.ctx.snapshot!.total,
+      },
+      fraseologias: this.ctx.variacoes.map((v) => ({
+        variacao: v.rotulo,
+        codModelo: v.codigo,
+        versao: v.versao,
+        id: v.fraseologiaId,
+        aprovadoPor: v.aprovadoPor,
+        aprovadoEm: v.aprovadoEm,
+      })),
+      perfil: {
+        id: perfil.id,
+        nome: perfil.nome,
+        plataforma: perfil.plataforma,
+        formato: perfil.formato,
+        delimitador: perfil.delimitador,
+        codificacao: perfil.codificacao,
+        colunas: perfil.colunas,
+        formatoTelefone: perfil.formatoTelefone,
+        modoMensagem: perfil.modoMensagem,
+        limiteLinhas: perfil.limiteLinhas,
+      },
       janelaDisparo: { faixas: this.ctx.kit.janela, texto: this.ctx.janelaTexto },
       contagens: {
         leads: q.leads,
@@ -433,9 +577,22 @@ class Execucao {
     await w.query(
       `INSERT INTO action_exports (id, tenant_id, acao_id, job_id, status, manifesto, arquivos, excecoes, total_linhas, total_excecoes, expira_em, criado_por)
        VALUES ($1, app_tenant_id(), $2, $3, 'pronta', $4, $5, $6, $7, $8, $9, $10)`,
-      [this.exportacaoId, this.ctx.acao.id, this.o.jobId, JSON.stringify(manifesto), JSON.stringify(this.arquivos), JSON.stringify(excecoes), q.linhas, q.excecoes, expiraEm, this.s.usuarioId],
+      [
+        this.exportacaoId,
+        this.ctx.acao.id,
+        this.o.jobId,
+        JSON.stringify(manifesto),
+        JSON.stringify(this.arquivos),
+        JSON.stringify(excecoes),
+        q.linhas,
+        q.excecoes,
+        expiraEm,
+        this.s.usuarioId,
+      ],
     );
-    await w.query("UPDATE acoes SET status = 'exportada', atualizado_em = now() WHERE id = $1", [this.ctx.acao.id]);
+    await w.query("UPDATE acoes SET status = 'exportada', atualizado_em = now() WHERE id = $1", [
+      this.ctx.acao.id,
+    ]);
     await auditar(w, {
       tenantId: this.s.tenantId,
       usuarioId: this.s.usuarioId,

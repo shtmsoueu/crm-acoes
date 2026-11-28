@@ -13,7 +13,8 @@ import { DESPACHO_JOBS, JobsService } from './jobs.service.js';
     {
       provide: DESPACHO_JOBS,
       inject: [CONFIG],
-      useFactory: async (c: Config): Promise<DespachoJobs> => (c.REDIS_URL ? DespachoBullMq.criar(c.REDIS_URL) : new DespachoBanco()),
+      useFactory: async (c: Config): Promise<DespachoJobs> =>
+        c.REDIS_URL ? DespachoBullMq.criar(c.REDIS_URL) : new DespachoBanco(),
     },
   ],
   exports: [JobsService],

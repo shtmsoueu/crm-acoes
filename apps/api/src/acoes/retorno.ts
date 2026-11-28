@@ -37,7 +37,14 @@ export async function processarRetorno(
 ): Promise<ResumoRetorno> {
   const ret = await d.banco.comTenant(s.tenantId, async (c) => {
     const r = (
-      await c.query<{ id: string; acao_id: string; nome_arquivo: string; arquivo_chave: string | null; mapeamento: MapeamentoRetorno; acao_nome: string }>(
+      await c.query<{
+        id: string;
+        acao_id: string;
+        nome_arquivo: string;
+        arquivo_chave: string | null;
+        mapeamento: MapeamentoRetorno;
+        acao_nome: string;
+      }>(
         'SELECT r.id, r.acao_id, r.nome_arquivo, r.arquivo_chave, r.mapeamento, a.nome AS acao_nome FROM retornos r JOIN acoes a ON a.id = r.acao_id WHERE r.id = $1',
         [retornoId],
       )
@@ -57,12 +64,20 @@ export async function processarRetorno(
   if (!ret.arquivo_chave) throw new ErroJob('O arquivo deste retorno já foi processado.');
 
   await progresso(5, 'Lendo o arquivo');
-  const lido = await lerArquivo(await d.armazenamento.ler(s.tenantId, ret.arquivo_chave), ret.nome_arquivo).catch((e: Error) => {
+  const lido = await lerArquivo(
+    await d.armazenamento.ler(s.tenantId, ret.arquivo_chave),
+    ret.nome_arquivo,
+  ).catch((e: Error) => {
     throw new ErroJob(`Não consegui ler o arquivo: ${e.message}`);
   });
   const m = ret.mapeamento;
-  const faltando = [m.colunaTelefone, m.colunaStatus, m.colunaResposta].filter((x): x is string => Boolean(x) && !lido.colunas.includes(x!));
-  if (faltando.length) throw new ErroJob(`Colunas não encontradas no arquivo: ${faltando.join(', ')}. Colunas do arquivo: ${lido.colunas.join(', ')}.`);
+  const faltando = [m.colunaTelefone, m.colunaStatus, m.colunaResposta].filter(
+    (x): x is string => Boolean(x) && !lido.colunas.includes(x!),
+  );
+  if (faltando.length)
+    throw new ErroJob(
+      `Colunas não encontradas no arquivo: ${faltando.join(', ')}. Colunas do arquivo: ${lido.colunas.join(', ')}.`,
+    );
 
   const resumo: ResumoRetorno = {
     linhas: lido.linhas.length,
@@ -76,7 +91,13 @@ export async function processarRetorno(
     foraDoMailing: 0,
     porCodModelo: {},
   };
-  const eventos: { linha: number; hash: Buffer; evento: EventoRetorno; cod: string | null; variacao: string | null }[] = [];
+  const eventos: {
+    linha: number;
+    hash: Buffer;
+    evento: EventoRetorno;
+    cod: string | null;
+    variacao: string | null;
+  }[] = [];
   const optOuts = new Map<string, Buffer>();
   const invalidos = new Map<string, Buffer>();
 
@@ -86,7 +107,10 @@ export async function processarRetorno(
       resumo.semTelefone++;
       return;
     }
-    const evento = normalizarEvento(texto(linha[m.colunaStatus]), m.colunaResposta ? texto(linha[m.colunaResposta]) : null);
+    const evento = normalizarEvento(
+      texto(linha[m.colunaStatus]),
+      m.colunaResposta ? texto(linha[m.colunaResposta]) : null,
+    );
     if (!evento) {
       resumo.statusDesconhecido++;
       return;
@@ -94,7 +118,13 @@ export async function processarRetorno(
     const hash = d.cifra.hashDocumento(s.tenantId, 'telefone', tel.e164);
     const exp = ret.exportados.get(hex(hash));
     if (!exp) resumo.foraDoMailing++;
-    eventos.push({ linha: i + 1, hash, evento, cod: exp?.cod_modelo ?? null, variacao: exp?.variacao ?? null });
+    eventos.push({
+      linha: i + 1,
+      hash,
+      evento,
+      cod: exp?.cod_modelo ?? null,
+      variacao: exp?.variacao ?? null,
+    });
     resumo.porEvento[evento] = (resumo.porEvento[evento] ?? 0) + 1;
     if (exp) {
       const porCod = (resumo.porCodModelo[exp.cod_modelo] ??= {});
@@ -112,9 +142,19 @@ export async function processarRetorno(
       await c.query(
         `INSERT INTO retorno_eventos (retorno_id, tenant_id, linha, telefone_hash, evento, cod_modelo, variacao)
          SELECT $1, app_tenant_id(), l, h, e, c, v FROM unnest($2::int[], $3::bytea[], $4::text[], $5::text[], $6::text[]) AS t(l, h, e, c, v)`,
-        [retornoId, lote.map((x) => x.linha), lote.map((x) => x.hash), lote.map((x) => x.evento), lote.map((x) => x.cod), lote.map((x) => x.variacao)],
+        [
+          retornoId,
+          lote.map((x) => x.linha),
+          lote.map((x) => x.hash),
+          lote.map((x) => x.evento),
+          lote.map((x) => x.cod),
+          lote.map((x) => x.variacao),
+        ],
       );
-      await progresso(40 + Math.floor(((i + lote.length) / Math.max(1, eventos.length)) * 40), 'Gravando os eventos');
+      await progresso(
+        40 + Math.floor(((i + lote.length) / Math.max(1, eventos.length)) * 40),
+        'Gravando os eventos',
+      );
     }
 
     if (optOuts.size) {
@@ -136,14 +176,23 @@ export async function processarRetorno(
       );
       resumo.invalidosMarcados = invalidos.size;
     }
-    await c.query('UPDATE retornos SET resumo = $2, arquivo_chave = NULL WHERE id = $1', [retornoId, JSON.stringify(resumo)]);
+    await c.query('UPDATE retornos SET resumo = $2, arquivo_chave = NULL WHERE id = $1', [
+      retornoId,
+      JSON.stringify(resumo),
+    ]);
     await auditar(c, {
       tenantId: s.tenantId,
       usuarioId: s.usuarioId,
       acao: 'retorno.importado',
       entidade: 'retorno',
       entidadeId: retornoId,
-      metadados: { acao: ret.acao_id, linhas: resumo.linhas, eventos: resumo.eventos, optOutsNovos: resumo.optOutsNovos, invalidosMarcados: resumo.invalidosMarcados },
+      metadados: {
+        acao: ret.acao_id,
+        linhas: resumo.linhas,
+        eventos: resumo.eventos,
+        optOutsNovos: resumo.optOutsNovos,
+        invalidosMarcados: resumo.invalidosMarcados,
+      },
     });
   });
   await d.armazenamento.remover(s.tenantId, ret.arquivo_chave).catch(() => undefined);

@@ -11,9 +11,15 @@ import { ExecutorJobs } from './executor.js';
 export { ExecutorJobs, type DependenciasJobs } from './executor.js';
 export { FILA_JOBS } from './despacho.js';
 
-export function criarExecutorJobs(env: NodeJS.ProcessEnv = process.env): { executor: ExecutorJobs; fechar: () => Promise<void> } {
+export function criarExecutorJobs(env: NodeJS.ProcessEnv = process.env): {
+  executor: ExecutorJobs;
+  fechar: () => Promise<void>;
+} {
   const url = env.DATABASE_URL;
-  if (!url) throw new Error('DATABASE_URL não definida: o worker precisa do banco (papel crm_app) para executar os jobs.');
+  if (!url)
+    throw new Error(
+      'DATABASE_URL não definida: o worker precisa do banco (papel crm_app) para executar os jobs.',
+    );
   const config = lerConfig(env);
   // Consultas de gravação em lote do snapshot/mailing levam mais que os 15 s padrão da API.
   const banco = new Banco(url, { max: 6, timeoutConsultaMs: 300_000 });

@@ -10,7 +10,15 @@ const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (ex.: 08:0
 /** 1 = segunda … 7 = domingo (ISO 8601). */
 export const DiaSemana = z.number().int().min(1).max(7);
 
-export const SIGLA_DIA: Readonly<Record<number, string>> = Object.freeze({ 1: 'seg', 2: 'ter', 3: 'qua', 4: 'qui', 5: 'sex', 6: 'sab', 7: 'dom' });
+export const SIGLA_DIA: Readonly<Record<number, string>> = Object.freeze({
+  1: 'seg',
+  2: 'ter',
+  3: 'qua',
+  4: 'qui',
+  5: 'sex',
+  6: 'sab',
+  7: 'dom',
+});
 
 export const FaixaJanela = z
   .object({ dias: z.array(DiaSemana).min(1).max(7), inicio: Hora, fim: Hora })
@@ -35,7 +43,9 @@ export function descreverJanela(janela: readonly FaixaJanela[]): string {
     .map((f) => {
       const d = [...f.dias].sort((a, b) => a - b);
       const continuos = d.length > 1 && d.every((x, i) => i === 0 || x === d[i - 1]! + 1);
-      const dias = continuos ? `${SIGLA_DIA[d[0]!]}-${SIGLA_DIA[d.at(-1)!]}` : d.map((x) => SIGLA_DIA[x]).join(',');
+      const dias = continuos
+        ? `${SIGLA_DIA[d[0]!]}-${SIGLA_DIA[d.at(-1)!]}`
+        : d.map((x) => SIGLA_DIA[x]).join(',');
       return `${dias} ${f.inicio}-${f.fim}`;
     })
     .join('; ');
@@ -93,9 +103,17 @@ export const ColunaPerfil = z
   .object({
     titulo: z.string().trim().min(1).max(40),
     campo: CampoMailing,
-    valor: z.string().trim().max(80).nullish().transform((v) => v ?? null),
+    valor: z
+      .string()
+      .trim()
+      .max(80)
+      .nullish()
+      .transform((v) => v ?? null),
   })
-  .refine((c) => c.campo !== 'fixo' || Boolean(c.valor), { message: 'Informe o valor fixo.', path: ['valor'] });
+  .refine((c) => c.campo !== 'fixo' || Boolean(c.valor), {
+    message: 'Informe o valor fixo.',
+    path: ['valor'],
+  });
 export type ColunaPerfil = z.output<typeof ColunaPerfil>;
 
 export const FormatoTelefone = z.enum(['ddi', 'nacional', 'e164']);
@@ -127,12 +145,24 @@ export const PerfilExportacaoEntrada = z
       .trim()
       .min(3)
       .max(120)
-      .regex(/^[A-Za-z0-9_{}.-]+$/, 'Use letras, números, _ - . e as variáveis {credor} {acao} {data} {parte}.')
+      .regex(
+        /^[A-Za-z0-9_{}.-]+$/,
+        'Use letras, números, _ - . e as variáveis {credor} {acao} {data} {parte}.',
+      )
       .default('{credor}_{acao}_{data}_{parte}'),
   })
-  .refine((p) => p.colunas.some((c) => c.campo === 'telefone'), { message: 'O perfil precisa de uma coluna de telefone.', path: ['colunas'] })
-  .refine((p) => p.colunas.some((c) => c.campo === 'mensagem'), { message: 'O perfil precisa de uma coluna de mensagem.', path: ['colunas'] })
-  .refine((p) => p.colunas.some((c) => c.campo === 'cod_modelo'), { message: 'Todo mailing leva o Cod_Modelo (DF-02).', path: ['colunas'] })
+  .refine((p) => p.colunas.some((c) => c.campo === 'telefone'), {
+    message: 'O perfil precisa de uma coluna de telefone.',
+    path: ['colunas'],
+  })
+  .refine((p) => p.colunas.some((c) => c.campo === 'mensagem'), {
+    message: 'O perfil precisa de uma coluna de mensagem.',
+    path: ['colunas'],
+  })
+  .refine((p) => p.colunas.some((c) => c.campo === 'cod_modelo'), {
+    message: 'Todo mailing leva o Cod_Modelo (DF-02).',
+    path: ['colunas'],
+  })
   .refine((p) => new Set(p.colunas.map((c) => c.titulo.toLowerCase())).size === p.colunas.length, {
     message: 'Títulos de coluna repetidos.',
     path: ['colunas'],
@@ -163,7 +193,10 @@ export const AcaoEntrada = z.object({
   fase: Fase,
   brandKitId: z.uuid(),
   segmentoId: z.uuid(),
-  perfilId: z.uuid().nullish().transform((v) => v ?? null),
+  perfilId: z
+    .uuid()
+    .nullish()
+    .transform((v) => v ?? null),
   /** Fraseologias APROVADAS, na ordem das variações (A, B, …). */
   variacoes: z
     .array(z.uuid())
@@ -271,7 +304,14 @@ export interface QualidadeLote {
 // Retorno da plataforma (doc 05 §5)
 // ---------------------------------------------------------------------------
 
-export const EventoRetorno = z.enum(['entregue', 'nao_entregue', 'invalido', 'clique', 'resposta', 'opt_out']);
+export const EventoRetorno = z.enum([
+  'entregue',
+  'nao_entregue',
+  'invalido',
+  'clique',
+  'resposta',
+  'opt_out',
+]);
 export type EventoRetorno = z.infer<typeof EventoRetorno>;
 
 export const ROTULO_EVENTO_RETORNO: Readonly<Record<EventoRetorno, string>> = Object.freeze({
@@ -284,7 +324,9 @@ export const ROTULO_EVENTO_RETORNO: Readonly<Record<EventoRetorno, string>> = Ob
 });
 
 /** Valores de status da plataforma → evento. Comparação sem acento e sem caixa. */
-export const VALORES_RETORNO_PADRAO: Readonly<Record<Exclude<EventoRetorno, 'opt_out' | 'resposta'>, readonly string[]>> = Object.freeze({
+export const VALORES_RETORNO_PADRAO: Readonly<
+  Record<Exclude<EventoRetorno, 'opt_out' | 'resposta'>, readonly string[]>
+> = Object.freeze({
   entregue: ['entregue', 'delivered', 'ok', 'sucesso'],
   nao_entregue: ['nao entregue', 'undelivered', 'falha', 'expirado', 'erro'],
   invalido: ['invalido', 'numero invalido', 'invalid', 'inexistente'],
@@ -294,6 +336,11 @@ export const VALORES_RETORNO_PADRAO: Readonly<Record<Exclude<EventoRetorno, 'opt
 export const MapeamentoRetorno = z.object({
   colunaTelefone: z.string().trim().min(1).max(128),
   colunaStatus: z.string().trim().min(1).max(128),
-  colunaResposta: z.string().trim().max(128).nullish().transform((v) => v || null),
+  colunaResposta: z
+    .string()
+    .trim()
+    .max(128)
+    .nullish()
+    .transform((v) => v || null),
 });
 export type MapeamentoRetorno = z.output<typeof MapeamentoRetorno>;

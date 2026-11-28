@@ -1,5 +1,10 @@
 // Regras puras do mailing (doc 05). Sem banco e sem rede: o gerador da API/worker orquestra.
-import { VALORES_RETORNO_PADRAO, type EventoRetorno, type FormatoTelefone, type MotivoExcecao } from '@crm/contracts';
+import {
+  VALORES_RETORNO_PADRAO,
+  type EventoRetorno,
+  type FormatoTelefone,
+  type MotivoExcecao,
+} from '@crm/contracts';
 import { transliterarPtBr, validarSmsDf01 } from '@crm/sms-counter';
 
 // ---------------------------------------------------------------------------
@@ -49,7 +54,10 @@ export function cpfFinal(documento: string): string {
 const MARCADOR = /\{([a-z0-9_]+)\}/g;
 
 /** Substitui os marcadores. Valores são transliterados (sem acento); o texto aprovado não muda. */
-export function mesclarTexto(modelo: string, valores: Readonly<Record<string, string | null | undefined>>): { texto: string; semValor: string[] } {
+export function mesclarTexto(
+  modelo: string,
+  valores: Readonly<Record<string, string | null | undefined>>,
+): { texto: string; semValor: string[] } {
   const semValor = new Set<string>();
   const texto = modelo.replace(MARCADOR, (bruto, nome: string) => {
     const v = valores[nome];
@@ -68,10 +76,14 @@ export function marcadoresDoTexto(modelo: string): Set<string> {
 }
 
 /** Recontagem da mensagem JÁ mesclada. Linha que estoura vai para exceção, nunca é cortada. */
-export function avaliarMensagem(texto: string): { motivo: Extract<MotivoExcecao, 'acima_do_limite' | 'caractere_invalido'> | null; unidades: number } {
+export function avaliarMensagem(texto: string): {
+  motivo: Extract<MotivoExcecao, 'acima_do_limite' | 'caractere_invalido'> | null;
+  unidades: number;
+} {
   const v = validarSmsDf01(texto, { valores: {} });
   const unidades = v.analise.unidades;
-  if (v.problemas.some((p) => p.status === 'CARACTERE INVÁLIDO' || p.status === 'MARCADOR SOBRANDO')) return { motivo: 'caractere_invalido', unidades };
+  if (v.problemas.some((p) => p.status === 'CARACTERE INVÁLIDO' || p.status === 'MARCADOR SOBRANDO'))
+    return { motivo: 'caractere_invalido', unidades };
   if (v.problemas.some((p) => p.status === 'ACIMA DO LIMITE')) return { motivo: 'acima_do_limite', unidades };
   return { motivo: null, unidades };
 }
@@ -147,18 +159,28 @@ const INICIO_FORMULA = /^[=+\-@\t\r]/;
  * Uma linha CSV terminada em CRLF. Aspas só quando precisa. Células que começariam fórmula ganham
  * apóstrofo, exceto as colunas indicadas em `semProtecao` (ex.: telefone E.164 com +).
  */
-export function linhaCsv(valores: readonly string[], delimitador: string, opcoes: { semProtecao?: readonly number[] } = {}): string {
+export function linhaCsv(
+  valores: readonly string[],
+  delimitador: string,
+  opcoes: { semProtecao?: readonly number[] } = {},
+): string {
   const livres = new Set(opcoes.semProtecao ?? []);
   const celulas = valores.map((bruto, i) => {
     let v = bruto;
     if (!livres.has(i) && INICIO_FORMULA.test(v)) v = `'${v}`;
-    return v.includes(delimitador) || v.includes('"') || v.includes('\n') || v.includes('\r') ? `"${v.replace(/"/g, '""')}"` : v;
+    return v.includes(delimitador) || v.includes('"') || v.includes('\n') || v.includes('\r')
+      ? `"${v.replace(/"/g, '""')}"`
+      : v;
   });
   return `${celulas.join(delimitador)}\r\n`;
 }
 
 /** {credor}_{acao}_{data}_{parte} → nome seguro (sem acento, sem barra, sem espaço). */
-export function nomeArquivo(modelo: string, variaveis: Readonly<Record<string, string>>, extensao: string): string {
+export function nomeArquivo(
+  modelo: string,
+  variaveis: Readonly<Record<string, string>>,
+  extensao: string,
+): string {
   const limpo = (s: string) =>
     transliterarPtBr(s)
       .replace(/[^A-Za-z0-9._-]+/g, '-')
@@ -186,19 +208,26 @@ const semAcento = (s: string) =>
     .trim();
 
 /** "SAIR" e afins: a resposta começa com o pedido de saída, ou pede explicitamente para não receber mais. */
-const OPT_OUT = /^(sair|pare|parar|stop|cancelar|cancela|descadastrar|descadastre|remover|remova|bloquear)\b|\bnao quero (mais|receber)\b|\bnao me (mande|envie)\b/;
+const OPT_OUT =
+  /^(sair|pare|parar|stop|cancelar|cancela|descadastrar|descadastre|remover|remova|bloquear)\b|\bnao quero (mais|receber)\b|\bnao me (mande|envie)\b/;
 
 export function ehOptOut(resposta: string | null | undefined): boolean {
   return Boolean(resposta) && OPT_OUT.test(semAcento(resposta!));
 }
 
 /** Status + resposta da plataforma → evento. Opt-out vence qualquer status; resposta sem status também conta. */
-export function normalizarEvento(status: string | null | undefined, resposta: string | null | undefined): EventoRetorno | null {
+export function normalizarEvento(
+  status: string | null | undefined,
+  resposta: string | null | undefined,
+): EventoRetorno | null {
   if (ehOptOut(resposta)) return 'opt_out';
   if (resposta && semAcento(resposta)) return 'resposta';
   const s = semAcento(status ?? '');
   if (!s) return null;
-  for (const [evento, valores] of Object.entries(VALORES_RETORNO_PADRAO) as [EventoRetorno, readonly string[]][]) {
+  for (const [evento, valores] of Object.entries(VALORES_RETORNO_PADRAO) as [
+    EventoRetorno,
+    readonly string[],
+  ][]) {
     if (valores.includes(s)) return evento;
   }
   if (s === 'sair' || s === 'opt out' || s === 'optout') return 'opt_out';

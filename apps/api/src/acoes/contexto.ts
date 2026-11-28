@@ -58,7 +58,14 @@ export interface PerfilContexto extends PerfilExportacao {
 
 export interface ContextoAcao {
   acao: LinhaAcao;
-  kit: { id: string; nome: string; tipo: 'tenant' | 'credor'; arquivado: boolean; cores: Record<string, string>; janela: JanelaDisparo };
+  kit: {
+    id: string;
+    nome: string;
+    tipo: 'tenant' | 'credor';
+    arquivado: boolean;
+    cores: Record<string, string>;
+    janela: JanelaDisparo;
+  };
   liberacao: LiberacaoExportacao;
   autorizadoAte: string | null;
   segmento: { id: string; nome: string };
@@ -91,7 +98,8 @@ interface LinhaPerfil {
   arquivado: boolean;
 }
 
-export const COLUNAS_PERFIL = 'id, nome, plataforma, formato, delimitador, codificacao, cabecalho, colunas, formato_telefone, modo_mensagem, limite_linhas, nome_arquivo, arquivado';
+export const COLUNAS_PERFIL =
+  'id, nome, plataforma, formato, delimitador, codificacao, cabecalho, colunas, formato_telefone, modo_mensagem, limite_linhas, nome_arquivo, arquivado';
 
 export const publicaPerfil = (p: LinhaPerfil): PerfilContexto => ({
   id: p.id,
@@ -110,32 +118,48 @@ export const publicaPerfil = (p: LinhaPerfil): PerfilContexto => ({
 });
 
 export async function carregarPerfil(c: pg.PoolClient, id: string): Promise<PerfilContexto | null> {
-  const r = (await c.query<LinhaPerfil>(`SELECT ${COLUNAS_PERFIL} FROM export_profiles WHERE id = $1`, [id])).rows[0];
+  const r = (await c.query<LinhaPerfil>(`SELECT ${COLUNAS_PERFIL} FROM export_profiles WHERE id = $1`, [id]))
+    .rows[0];
   return r ? publicaPerfil(r) : null;
 }
 
 /** null se a ação não existe (ou é de outro tenant: o RLS esconde). */
 export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Promise<ContextoAcao | null> {
-  const acao = (await c.query<LinhaAcao>(`SELECT ${COLUNAS_ACAO} FROM acoes WHERE id = $1`, [acaoId])).rows[0];
+  const acao = (await c.query<LinhaAcao>(`SELECT ${COLUNAS_ACAO} FROM acoes WHERE id = $1`, [acaoId]))
+    .rows[0];
   if (!acao) return null;
   const hoje = hojeBr();
 
   const kit = (
-    await c.query<{ id: string; nome: string; tipo: 'tenant' | 'credor'; arquivado: boolean; cores: Record<string, string>; janela_disparo: JanelaDisparo }>(
-      'SELECT id, nome, tipo, arquivado, cores, janela_disparo FROM brand_kits WHERE id = $1',
-      [acao.brand_kit_id],
-    )
+    await c.query<{
+      id: string;
+      nome: string;
+      tipo: 'tenant' | 'credor';
+      arquivado: boolean;
+      cores: Record<string, string>;
+      janela_disparo: JanelaDisparo;
+    }>('SELECT id, nome, tipo, arquivado, cores, janela_disparo FROM brand_kits WHERE id = $1', [
+      acao.brand_kit_id,
+    ])
   ).rows[0]!;
   const auts = (
     await c.query<{ vigencia_inicio: string; vigencia_fim: string; revogada_em: Date | null }>(
       'SELECT vigencia_inicio::text AS vigencia_inicio, vigencia_fim::text AS vigencia_fim, revogada_em FROM brand_kit_autorizacoes WHERE brand_kit_id = $1',
       [kit.id],
     )
-  ).rows.map((a) => ({ vigenciaInicio: a.vigencia_inicio, vigenciaFim: a.vigencia_fim, revogadaEm: a.revogada_em?.toISOString() ?? null }));
+  ).rows.map((a) => ({
+    vigenciaInicio: a.vigencia_inicio,
+    vigenciaFim: a.vigencia_fim,
+    revogadaEm: a.revogada_em?.toISOString() ?? null,
+  }));
   const situacao = situacaoAutorizacao(auts, hoje);
   const liberacao = liberacaoExportacao({ tipo: kit.tipo, arquivado: kit.arquivado }, situacao);
 
-  const segmento = (await c.query<{ id: string; nome: string }>('SELECT id, nome FROM segments WHERE id = $1', [acao.segment_id])).rows[0]!;
+  const segmento = (
+    await c.query<{ id: string; nome: string }>('SELECT id, nome FROM segments WHERE id = $1', [
+      acao.segment_id,
+    ])
+  ).rows[0]!;
   const snap = acao.snapshot_id
     ? (
         await c.query<{ id: string; total: number; criado_em: Date; numero: number; truncado: boolean }>(
@@ -198,14 +222,20 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
   if (!snap) bq.push('Gere o snapshot do público antes.');
   if (variacoes.length === 0) bq.push('Escolha pelo menos um texto aprovado.');
   for (const v of variacoes) {
-    if (v.status !== 'aprovada') bq.push(`O texto ${v.codigo} v${v.versao} não está aprovado (só texto aprovado exporta).`);
+    if (v.status !== 'aprovada')
+      bq.push(`O texto ${v.codigo} v${v.versao} não está aprovado (só texto aprovado exporta).`);
     if (v.fase !== acao.fase) bq.push(`O texto ${v.codigo} é de outra fase da régua (DC-04).`);
     if (v.brandKitId !== acao.brand_kit_id) bq.push(`O texto ${v.codigo} é de outro credor.`);
   }
   if ((marcadores.has('whatsapp') || campos.has('whatsapp')) && whatsapps.length === 0) {
-    bq.push('O texto usa {whatsapp}, mas o Brand Kit não tem WhatsApp vigente (cadastre em Marcas → Canais).');
+    bq.push(
+      'O texto usa {whatsapp}, mas o Brand Kit não tem WhatsApp vigente (cadastre em Marcas → Canais).',
+    );
   }
-  if ((marcadores.has('data_limite') || marcadores.has('data') || campos.has('data_limite')) && !acao.data_limite) {
+  if (
+    (marcadores.has('data_limite') || marcadores.has('data') || campos.has('data_limite')) &&
+    !acao.data_limite
+  ) {
     bq.push('O texto usa {data_limite}: informe a data limite da ação.');
   }
 
@@ -216,11 +246,26 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
 
   return {
     acao,
-    kit: { id: kit.id, nome: kit.nome, tipo: kit.tipo, arquivado: kit.arquivado, cores: kit.cores, janela: kit.janela_disparo },
+    kit: {
+      id: kit.id,
+      nome: kit.nome,
+      tipo: kit.tipo,
+      arquivado: kit.arquivado,
+      cores: kit.cores,
+      janela: kit.janela_disparo,
+    },
     liberacao,
     autorizadoAte: situacao.vigenteAte,
     segmento,
-    snapshot: snap ? { id: snap.id, total: snap.total, criadoEm: snap.criado_em.toISOString(), versaoSegmento: snap.numero, truncado: snap.truncado } : null,
+    snapshot: snap
+      ? {
+          id: snap.id,
+          total: snap.total,
+          criadoEm: snap.criado_em.toISOString(),
+          versaoSegmento: snap.numero,
+          truncado: snap.truncado,
+        }
+      : null,
     variacoes,
     perfil,
     whatsapps,

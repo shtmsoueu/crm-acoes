@@ -44,12 +44,19 @@ describe('formatos', () => {
 
 describe('mesclarTexto', () => {
   it('troca marcadores e translitera só os valores', () => {
-    const r = mesclarTexto('{primeiro_nome}, pague em {banco_origem}', { primeiro_nome: 'Joana', banco_origem: 'Banco Ficção' });
+    const r = mesclarTexto('{primeiro_nome}, pague em {banco_origem}', {
+      primeiro_nome: 'Joana',
+      banco_origem: 'Banco Ficção',
+    });
     expect(r).toEqual({ texto: 'Joana, pague em Banco Ficcao', semValor: [] });
   });
 
   it('marcador sem valor (ausente, null ou vazio) é listado e não some do texto', () => {
-    const r = mesclarTexto('Oi {primeiro_nome}, acesse {link} ate {data_limite}', { primeiro_nome: 'Ana', link: null, data_limite: '' });
+    const r = mesclarTexto('Oi {primeiro_nome}, acesse {link} ate {data_limite}', {
+      primeiro_nome: 'Ana',
+      link: null,
+      data_limite: '',
+    });
     expect(r.semValor).toEqual(['link', 'data_limite']);
     expect(r.texto).toContain('{link}');
   });
@@ -134,9 +141,13 @@ describe('CSV e arquivo', () => {
   });
 
   it('nome de arquivo sem caractere perigoso', () => {
-    expect(nomeArquivo('{credor}_{acao}_{data}_{parte}', { credor: 'Cartão Atacadão', acao: 'Régua/Dez 1', data: '20261128', parte: '01' }, 'csv')).toBe(
-      'Cartao-Atacadao_Regua-Dez-1_20261128_01.csv',
-    );
+    expect(
+      nomeArquivo(
+        '{credor}_{acao}_{data}_{parte}',
+        { credor: 'Cartão Atacadão', acao: 'Régua/Dez 1', data: '20261128', parte: '01' },
+        'csv',
+      ),
+    ).toBe('Cartao-Atacadao_Regua-Dez-1_20261128_01.csv');
   });
 
   it('latin1 grava 1 byte por letra acentuada; utf8 grava 2', () => {
@@ -155,7 +166,18 @@ describe('retorno', () => {
   });
 
   it('resposta SAIR e afins vira opt-out, mesmo com status de entregue', () => {
-    for (const r of ['SAIR', 'sair', ' Sair. ', 'PARE', 'pare de mandar', 'stop', 'Cancelar', 'descadastrar', 'NÃO QUERO MAIS', 'remover']) {
+    for (const r of [
+      'SAIR',
+      'sair',
+      ' Sair. ',
+      'PARE',
+      'pare de mandar',
+      'stop',
+      'Cancelar',
+      'descadastrar',
+      'NÃO QUERO MAIS',
+      'remover',
+    ]) {
       expect(ehOptOut(r), r).toBe(true);
       expect(normalizarEvento('entregue', r), r).toBe('opt_out');
     }

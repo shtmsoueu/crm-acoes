@@ -47,7 +47,13 @@ export class JobsService {
   ) {}
 
   /** Cria o job DENTRO da transação do chamador (some junto se ela desfizer). Despache depois do commit. */
-  async criar(c: pg.PoolClient, s: SessaoAtual, tipo: TipoJob, entrada: Record<string, unknown>, refs: RefsJob = {}): Promise<string> {
+  async criar(
+    c: pg.PoolClient,
+    s: SessaoAtual,
+    tipo: TipoJob,
+    entrada: Record<string, unknown>,
+    refs: RefsJob = {},
+  ): Promise<string> {
     // Um job do mesmo tipo por alvo de cada vez: evita dois snapshots/exportações concorrentes da mesma ação.
     const alvo = refs.acaoId ?? refs.segmentoId ?? null;
     if (alvo) {
@@ -55,7 +61,12 @@ export class JobsService {
         `SELECT 1 FROM jobs WHERE tipo = $1 AND status IN ('pendente', 'executando') AND coalesce(acao_id, segment_id) = $2 LIMIT 1`,
         [tipo, alvo],
       );
-      if (emCurso.rowCount) throw new ErroApi(HttpStatus.CONFLICT, 'job_em_andamento', 'Já existe um processamento igual em andamento. Aguarde terminar.');
+      if (emCurso.rowCount)
+        throw new ErroApi(
+          HttpStatus.CONFLICT,
+          'job_em_andamento',
+          'Já existe um processamento igual em andamento. Aguarde terminar.',
+        );
     }
     const { rows } = await c.query<{ id: string }>(
       'INSERT INTO jobs (tenant_id, tipo, entrada, acao_id, segment_id, criado_por) VALUES (app_tenant_id(), $1, $2, $3, $4, $5) RETURNING id',
@@ -69,7 +80,9 @@ export class JobsService {
     try {
       await this.despacho.enviar(id);
     } catch (erro) {
-      console.warn(`[jobs] não consegui avisar o worker (${this.despacho.descricao}): ${(erro as Error).message}. O job ${id} segue pendente.`);
+      console.warn(
+        `[jobs] não consegui avisar o worker (${this.despacho.descricao}): ${(erro as Error).message}. O job ${id} segue pendente.`,
+      );
     }
   }
 
@@ -94,7 +107,10 @@ export class JobsService {
   }
 
   async obter(s: SessaoAtual, id: string): Promise<JobPublico> {
-    const j = await this.banco.comTenant(s.tenantId, async (c) => (await c.query<LinhaJob>(`SELECT ${COLUNAS_JOB} FROM jobs WHERE id = $1`, [id])).rows[0]);
+    const j = await this.banco.comTenant(
+      s.tenantId,
+      async (c) => (await c.query<LinhaJob>(`SELECT ${COLUNAS_JOB} FROM jobs WHERE id = $1`, [id])).rows[0],
+    );
     if (!j) throw new ErroApi(HttpStatus.NOT_FOUND, 'nao_encontrado', 'Processamento não encontrado.');
     return publicaJob(j);
   }

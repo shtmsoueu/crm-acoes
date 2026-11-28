@@ -35,10 +35,14 @@ export class DespachoBullMq implements DespachoJobs {
     conexao.on('error', () => undefined); // o erro aparece no enviar(); o job fica pendente na tabela
     await conexao.connect().catch(() => undefined);
     const fila = new Queue(FILA_JOBS, { connection: conexao });
-    return new DespachoBullMq(fila, async () => {
-      await fila.close();
-      await conexao.quit().catch(() => undefined);
-    }, new URL(url).host);
+    return new DespachoBullMq(
+      fila,
+      async () => {
+        await fila.close();
+        await conexao.quit().catch(() => undefined);
+      },
+      new URL(url).host,
+    );
   }
 
   async enviar(jobId: string): Promise<void> {
