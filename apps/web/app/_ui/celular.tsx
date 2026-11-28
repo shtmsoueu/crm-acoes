@@ -4,7 +4,15 @@
 import { validarSmsDf01 } from '@crm/sms-counter';
 import { useMemo, useState } from 'react';
 
-export function Celular({ texto, remetente, valores }: { texto: string; remetente: string; valores?: Record<string, string> }) {
+export function Celular({
+  texto,
+  remetente,
+  valores,
+}: {
+  texto: string;
+  remetente: string;
+  valores?: Record<string, string>;
+}) {
   const [modo, setModo] = useState<'pior' | 'modelo'>('pior');
   const v = useMemo(() => validarSmsDf01(texto, { valores }), [texto, valores]);
   const { analise } = v;
@@ -14,10 +22,14 @@ export function Celular({ texto, remetente, valores }: { texto: string; remetent
 
   return (
     <figure className="grid justify-items-center gap-2 m-0">
-      <div className="crm-celular" role="img" aria-label={`Prévia do SMS de ${remetente}`}>
+      <div className="crm-celular" aria-label={`Prévia do SMS de ${remetente}`}>
         <div className="crm-celular__tela">
           <div className="crm-celular__remetente">{remetente}</div>
-          {texto.trim() ? <div className="crm-celular__balao">{modo === 'pior' ? v.textoPiorCaso : texto}</div> : <p className="crm-nota">Escreva ou escolha um texto para ver a prévia.</p>}
+          {texto.trim() ? (
+            <div className="crm-celular__balao">{modo === 'pior' ? v.textoPiorCaso : texto}</div>
+          ) : (
+            <p className="crm-nota">Escreva ou escolha um texto para ver a prévia.</p>
+          )}
           <div className="crm-celular__contador" aria-live="polite">
             {analise.unidades} caracteres · {analise.segmentos} SMS · {analise.codificacao}
           </div>

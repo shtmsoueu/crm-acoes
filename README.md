@@ -66,6 +66,13 @@ Abra http://localhost:3000. A página mostra a saúde de **web → API → banco
    - gere a prévia, que mostra o funil e 20 linhas mascaradas;
    - congele o snapshot.
 
+### Marcas e fraseologia (Fase 1b)
+
+1. Rode `pnpm db:migrate` (ou `pnpm db:local`) para aplicar a migration `0005`.
+2. Em **Marcas**, os kits iniciais aparecem sozinhos no primeiro acesso, todos "a confirmar" e sem autorização (exportação bloqueada). Registre uma autorização fictícia para ver a liberação e o logo.
+3. Em **Fraseologia → Novo texto**, escolha credor, fase e objetivo e clique em **Gerar variações**. Por padrão o provedor é o `fake` (sem rede). Para usar a IA de verdade, defina `LLM_PROVEDOR=anthropic` e `ANTHROPIC_API_KEY` no `.env`.
+4. Salve uma variação com código, envie para revisão e aprove com um usuário que tenha a permissão "aprovar".
+
 A API publica a documentação OpenAPI em http://localhost:3000/api/openapi.json.
 
 ### Health-check ponta a ponta

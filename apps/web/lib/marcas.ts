@@ -1,5 +1,14 @@
 // Tipos das respostas de /v1/marcas e /v1/fraseologias, e utilitários de exibição.
-import type { CanalEntrada, Fase, Objetivo, OfertaEntrada, OrigemFraseologia, RegraVerbal, StatusFraseologia, StatusMarca } from '@crm/contracts';
+import type {
+  CanalEntrada,
+  Fase,
+  Objetivo,
+  OfertaEntrada,
+  OrigemFraseologia,
+  RegraVerbal,
+  StatusFraseologia,
+  StatusMarca,
+} from '@crm/contracts';
 import type { CSSProperties } from 'react';
 
 export interface Situacao {
@@ -78,7 +87,12 @@ export interface KitCompleto extends KitResumo {
   regrasVerbais: RegraVerbal[];
   ofertas: Oferta[];
   canais: Canal[];
-  logos: { variante: 'horizontal' | 'vertical' | 'negativo'; versao: number; bytes: number; criadoEm: string }[];
+  logos: {
+    variante: 'horizontal' | 'vertical' | 'negativo';
+    versao: number;
+    bytes: number;
+    criadoEm: string;
+  }[];
 }
 
 export interface Validacao {
@@ -126,7 +140,11 @@ export const ROTULO_SITUACAO: Record<Situacao['situacao'], string> = {
 };
 
 export const classeSituacao = (s: Situacao['situacao']) =>
-  s === 'autorizado' || s === 'propria' ? 'crm-selo crm-selo--ok' : s === 'vencendo' ? 'crm-selo crm-selo--atencao' : 'crm-selo crm-selo--barrado';
+  s === 'autorizado' || s === 'propria'
+    ? 'crm-selo crm-selo--ok'
+    : s === 'vencendo'
+      ? 'crm-selo crm-selo--atencao'
+      : 'crm-selo crm-selo--barrado';
 
 /** DV-08: a cor do credor só entra pela variável do chip/faixa, nunca em controles. */
 export const corCredor = (k: Pick<KitResumo, 'tipo' | 'cores'>): CSSProperties | undefined => {
@@ -142,9 +160,20 @@ export function classeValidacao(v: Pick<Validacao, 'status' | 'alertas'>) {
 }
 
 export const rotuloValidacao = (v: Pick<Validacao, 'status' | 'alertas'>) =>
-  v.status !== 'OK' ? v.status : v.alertas.length ? `OK com ${v.alertas.length} alerta${v.alertas.length > 1 ? 's' : ''}` : 'OK';
+  v.status !== 'OK'
+    ? v.status
+    : v.alertas.length
+      ? `OK com ${v.alertas.length} alerta${v.alertas.length > 1 ? 's' : ''}`
+      : 'OK';
 
 export const classeStatusFraseologia = (s: StatusFraseologia) =>
-  s === 'aprovada' ? 'crm-selo crm-selo--ok' : s === 'reprovada' ? 'crm-selo crm-selo--barrado' : s === 'em_revisao' ? 'crm-selo crm-selo--atencao' : 'crm-selo';
+  s === 'aprovada'
+    ? 'crm-selo crm-selo--ok'
+    : s === 'reprovada'
+      ? 'crm-selo crm-selo--barrado'
+      : s === 'em_revisao'
+        ? 'crm-selo crm-selo--atencao'
+        : 'crm-selo';
 
-export const data = (iso: string | null | undefined) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—');
+export const data = (iso: string | null | undefined) =>
+  iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—';
