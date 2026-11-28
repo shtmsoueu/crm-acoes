@@ -1,0 +1,13 @@
+# Gerado por deploy/07-https.sh. Publica SOMENTE o web; a API fica atrás dele.
+{
+	# Sem HTTP/3: o firewall libera só TCP.
+	servers {
+		protocols h1 h2
+	}
+}
+
+__HOST__ {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:4000
+}

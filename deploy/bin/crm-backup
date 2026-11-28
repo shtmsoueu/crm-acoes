@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# pg_dump do banco de TESTE, com retenção de 7 dias. Roda como o usuário postgres (crm-backup.service):
+# um papel sem BYPASSRLS não consegue exportar tabelas com FORCE ROW LEVEL SECURITY.
+set -euo pipefail
+umask 077
+
+pasta=${CRM_BACKUP_DIR:-/var/backups/crm-acoes}
+porta=${CRM_BACKUP_PORTA:-5433}
+banco=crm_acoes_teste
+destino=$pasta/$banco-$(date +%Y%m%d-%H%M%S).dump
+
+trap 'rm -f "$destino.parcial"' EXIT
+pg_dump -p "$porta" -d "$banco" -Fc -f "$destino.parcial"
+pg_restore --list "$destino.parcial" >/dev/null
+mv "$destino.parcial" "$destino"
+
+# Só apaga os antigos depois de um backup novo bem-sucedido.
+find "$pasta" -maxdepth 1 -type f -name "$banco-*.dump" -mtime +6 -delete
+echo "backup: $destino"

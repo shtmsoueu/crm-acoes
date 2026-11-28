@@ -81,3 +81,12 @@ Premissas adotadas enquanto Q1–Q5 do ROD não são respondidas. O Claude Code 
 | P53 | Ação | A ligação Fraseologia → Ação, o bloqueio real de exportação e templates de e-mail/PNG ficam para as fases seguintes (1c/2) | Roadmap |
 | P54 | Custo estimado no card | O card mostra caracteres, codificação e segmentos; o **custo** depende do preço por SMS do plano e entra com o billing (Fase 3) | Doc 04 §7 |
 | P55 | Reuso da biblioteca | `origem: 'biblioteca'` existe no contrato, mas ainda não há o fluxo "usar texto aprovado numa ação": ele nasce com a Ação (1c) | Doc 04 §7 |
+
+## Premissas do deploy de teste
+
+| # | Assunto | Premissa | Motivo |
+|---|---|---|---|
+| P56 | Banco do teste no mesmo servidor | Cluster PostgreSQL **separado** (`18/crmteste`, porta 5433), não só um banco no cluster do desenvolvimento | Papéis valem para o cluster inteiro e as migrations citam `crm_app`/`crm_auth`; o `pnpm test` apaga um banco `crm_acoes_teste` no cluster 5432 |
+| P57 | Alcance do teste | Só dados fictícios. Antes de dados reais: rate limit em Redis, fila só com Redis e arquivos em armazenamento cifrado | `deploy/README.md` |
+| P58 | Runtime do deploy | Node 24 (tarball oficial, checksum conferido) em `/opt/crm-acoes/node`; Caddy do repositório oficial | Igual à CI; o Node do desenvolvimento é do nvm do usuário |
+

@@ -1,0 +1,7 @@
+# Gerado por deploy/04-redis.sh. A senha é criada no servidor.
+bind 127.0.0.1 -::1
+protected-mode yes
+requirepass __SENHA__
+# BullMQ exige que o Redis não descarte chaves sob pressão de memória.
+maxmemory-policy noeviction
+appendonly yes

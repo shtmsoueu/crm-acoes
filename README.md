@@ -7,6 +7,8 @@ A especificação está em [`docs/`](docs/). Comece pelo [`CLAUDE.md`](CLAUDE.md
 
 **Estado atual:** Fase 0 (fundações) concluída. Fase 1 ainda não começou.
 
+Deploy do ambiente de teste no servidor: [`deploy/README.md`](deploy/README.md).
+
 ## Estrutura
 
 ```

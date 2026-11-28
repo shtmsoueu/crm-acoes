@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Atualiza o ambiente de teste: pull da main, install, build, migrations, restart e health check.
+# Instalado em /usr/local/sbin (root). Nada que venha do repositório é executado como root.
+set -euo pipefail
+
+APP=/opt/crm-acoes/app
+CASA=/opt/crm-acoes/home
+NODE_DIR=/opt/crm-acoes/node
+ETC=/etc/crm-acoes
+
+avisar() { printf '\n==> %s\n' "$*"; }
+falhar() { printf 'ERRO: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || falhar "rode com sudo"
+
+exec 9> /run/crm-deploy.lock
+flock -n 9 || falhar "já existe um deploy em andamento"
+
+como_crm() {
+  setpriv --reuid=crm --regid=crm --init-groups \
+    env -i HOME="$CASA" PATH="$NODE_DIR/bin:/usr/bin:/bin" LANG=C.UTF-8 CI=true \
+    TURBO_TELEMETRY_DISABLED=1 NEXT_TELEMETRY_DISABLED=1 "$@"
+}
+
+cd "$APP"
+avisar "Atualizando a main"
+anterior=$(como_crm git rev-parse --short HEAD)
+como_crm git fetch --prune origin main
+como_crm git checkout -q main
+como_crm git merge --ff-only origin/main
+atual=$(como_crm git rev-parse --short HEAD)
+echo "$anterior -> $atual"
+
+avisar "Dependências"
+como_crm pnpm install --frozen-lockfile
+
+# API_URL é gravado no build do Next (rewrites) e não entra no hash do turbo: por isso o --force.
+avisar "Build"
+como_crm env API_URL=http://127.0.0.1:4001 pnpm exec turbo run build --force
+
+avisar "Backup antes das migrations"
+if systemctl cat crm-backup.service >/dev/null 2>&1; then
+  systemctl start crm-backup.service || falhar "backup falhou; migrations NÃO aplicadas"
+else
+  echo "backup ainda não instalado (08-backup.sh)"
+fi
+
+avisar "Migrations"
+(
+  # A senha de migração vai só pelo ambiente deste processo (nunca na linha de comando).
+  cd "$APP/apps/api"
+  unset APP_DB_PASSWORD DATABASE_ADMIN_URL
+  set -a
+  . "$ETC/migracao.env"
+  set +a
+  export HOME="$CASA"
+  exec setpriv --reuid=crm --regid=crm --init-groups "$NODE_DIR/bin/node" dist/db/cli-migrar.js
+)
+
+avisar "Reiniciando os serviços"
+systemctl restart crm-api crm-worker crm-web
+
+avisar "Health check"
+diagnostico() {
+  journalctl -u crm-api -u crm-worker -u crm-web -n 60 --no-pager >&2 || true
+  falhar "$1 (commit $atual; anterior $anterior)"
+}
+ok=0
+for _ in $(seq 1 30); do
+  if como_crm env WEB_URL=http://127.0.0.1:4000 node scripts/e2e-health.mjs >/dev/null 2>&1; then ok=1; break; fi
+  sleep 2
+done
+[ "$ok" = 1 ] || diagnostico "web -> api -> banco não respondeu"
+for porta in 4000 4001; do
+  enderecos=$(ss -ltnH "sport = :$porta" | awk '{print $4}')
+  [ "$enderecos" = "127.0.0.1:$porta" ] || diagnostico "porta $porta deveria escutar só em 127.0.0.1 (está: ${enderecos:-nada})"
+done
+sleep 5
+for servico in crm-api crm-worker crm-web; do
+  systemctl is-active --quiet "$servico" || diagnostico "$servico não está ativo"
+done
+avisar "Deploy concluído: $atual"
