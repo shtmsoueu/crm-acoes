@@ -1,13 +1,15 @@
 [Unit]
 Description=CRM de Ações - worker (teste)
-After=network-online.target redis-server.service
-Wants=network-online.target redis-server.service
+After=network-online.target redis-server.service postgresql@18-crmteste.service
+Wants=network-online.target redis-server.service postgresql@18-crmteste.service
 StartLimitIntervalSec=0
 
 [Service]
 User=crm
 Group=crm
 WorkingDirectory=/opt/crm-acoes/app/apps/worker
+# Fase 1c: o worker executa snapshot, mailing e retorno com o banco, as chaves e a pasta de arquivos da API.
+EnvironmentFile=/etc/crm-acoes/api.env
 EnvironmentFile=/etc/crm-acoes/worker.env
 ExecStart=/opt/crm-acoes/node/bin/node dist/main.js
 Restart=always
@@ -25,6 +27,7 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 InaccessiblePaths=-/opt/crm-acoes/home
+ReadWritePaths=/var/lib/crm-acoes
 
 [Install]
 WantedBy=multi-user.target

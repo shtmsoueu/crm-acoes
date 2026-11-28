@@ -73,8 +73,13 @@ desfeitas.
 Se um commit mudar `deploy/systemd/`, `deploy/bin/` ou `deploy/config/`, atualize o checkout e rode de novo o
 script correspondente: o `crm-deploy` não se reinstala.
 
-Uma migration futura que crie função `SECURITY DEFINER` com dono `crm_auth` precisará de
-`GRANT CREATE ON SCHEMA public TO crm_auth` (feito pelo superusuário) antes, revogado depois.
+Migration que cria função `SECURITY DEFINER` com dono `crm_auth` concede e revoga sozinha o `CREATE` no
+schema para esse papel (a `0006` faz isso). Funciona aqui porque `crm_teste_migracao` é o dono do banco.
+
+A partir da Fase 1c, o worker executa snapshot, qualidade do lote, exportação de mailing e retorno. Por isso
+ele lê o `api.env` (banco, chaves e pasta de arquivos) além do `worker.env`, e a API passa a exigir
+`REDIS_URL`. Quem já rodou o `05-ambiente.sh` antes deve rodá-lo de novo (só acrescenta o que falta) e
+reinstalar as units com o `06-servicos.sh`.
 
 ## Atualizações
 
@@ -103,7 +108,8 @@ Este ambiente **não** está pronto para dados reais de leads. Pré-requisitos:
 1. **Rate limit em Redis.** Hoje o limitador de login, cadastro e recuperação é em memória
    (`LimitadorMemoria`): zera a cada restart e não vale entre instâncias.
 2. **Fila só com Redis.** Nenhum caminho de produção pode depender da fila em memória; jobs precisam
-   sobreviver a restart.
+   sobreviver a restart. A partir da Fase 1c, o estado dos jobs fica no banco e a API e o worker exigem
+   `REDIS_URL` em produção; falta medir a recuperação com o Redis fora do ar.
 3. **Arquivos em armazenamento cifrado.** Hoje os uploads são cifrados pela aplicação, mas ficam no disco
    local, sem cópia; a caixa de saída de e-mail fica em **texto puro**, com links de acesso.
 
