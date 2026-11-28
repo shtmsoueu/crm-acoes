@@ -1,5 +1,6 @@
 'use client';
 // Os 5 estados obrigatórios de toda tela (doc 01 §3): carregando, vazio, erro, sucesso e sem permissão.
+import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ErroHttp } from '@/lib/api';
 import { esperaGlobal } from '@/lib/espera-api';
@@ -14,11 +15,31 @@ export function Carregando({ texto = 'Carregando…' }: { texto?: string }) {
   );
 }
 
-export function Vazio({ titulo, children }: { titulo: string; children?: ReactNode }) {
+/**
+ * Lista vazia: ícone de traço + frase + ação. `acao` é obrigatória de propósito: quem não pode agir
+ * recebe `null` e a frase explica o porquê. Sem imagem decorativa (telas de trabalho).
+ */
+export function Vazio({
+  icone: Icone,
+  titulo,
+  children,
+  acao,
+  compacto = false,
+}: {
+  icone: LucideIcon;
+  titulo: string;
+  children?: ReactNode;
+  acao: ReactNode;
+  compacto?: boolean;
+}) {
   return (
-    <div className="crm-card">
-      <strong className="crm-h3">{titulo}</strong>
-      {children && <div className="crm-nota">{children}</div>}
+    <div className={compacto ? 'crm-vazio--compacto' : 'crm-card crm-vazio'}>
+      <Icone className="crm-vazio__icone" aria-hidden="true" size={compacto ? 20 : 24} strokeWidth={1.75} />
+      <div className="grid gap-1">
+        <strong className={compacto ? undefined : 'crm-h3'}>{titulo}</strong>
+        {children && <div className="crm-nota">{children}</div>}
+      </div>
+      {acao}
     </div>
   );
 }

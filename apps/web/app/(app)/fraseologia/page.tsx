@@ -1,5 +1,6 @@
 'use client';
 // Doc 04 §6: biblioteca de textos, filtrável por credor, objetivo, fase e status (última versão de cada código).
+import { MessageSquareText } from 'lucide-react';
 import { Fase, Objetivo, ROTULO_FASE, ROTULO_OBJETIVO, ROTULO_STATUS_FRASEOLOGIA, StatusFraseologia } from '@crm/contracts';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -65,7 +66,24 @@ export default function PaginaBiblioteca() {
         <Entrada rotulo="Buscar código ou texto" value={f.busca} onChange={(e) => setF({ ...f, busca: e.target.value })} />
       </section>
 
-      <Estados carga={carga} vazio={<Vazio titulo="Nenhum texto encontrado">{podeCriar ? 'Crie o primeiro em “Novo texto”.' : 'Ajuste os filtros.'}</Vazio>}>
+      <Estados
+        carga={carga}
+        vazio={
+          <Vazio
+            icone={MessageSquareText}
+            titulo="Nenhum texto encontrado"
+            acao={
+              podeCriar ? (
+                <Link href="/fraseologia/nova" className="crm-btn">
+                  Novo texto
+                </Link>
+              ) : null
+            }
+          >
+            {podeCriar ? 'Gere variações com código e validação de SMS, ou ajuste os filtros acima.' : 'Ajuste os filtros acima. Textos novos são criados por Analistas.'}
+          </Vazio>
+        }
+      >
         {(itens) => (
           <div className="overflow-x-auto">
             <table className="crm-tabela">

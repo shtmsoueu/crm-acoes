@@ -1,13 +1,14 @@
 'use client';
 // Doc 03 §6/§6.1: editor do Brand Kit (identidade, autorização, regras verbais, ofertas, canais e logo).
-import { RAIOS_BLOCO, ROTULO_STATUS_MARCA, ROTULO_TIPO_CANAL, ROTULO_TIPO_OFERTA, TipoCanal, TipoOferta, hojeBr, type RegraVerbal, type StatusMarca } from '@crm/contracts';
+import { descreverJanela, RAIOS_BLOCO, ROTULO_STATUS_MARCA, SIGLA_DIA, type FaixaJanela, ROTULO_TIPO_CANAL, ROTULO_TIPO_OFERTA, TipoCanal, TipoOferta, hojeBr, type RegraVerbal, type StatusMarca } from '@crm/contracts';
 import { MINIMO_TEXTO_AA, razaoContraste } from '@crm/ui';
 import tokens from '@crm/ui/tokens.json';
 import Link from 'next/link';
+import { BookText, Clock, Palette, ShieldCheck, Smartphone, Tag } from 'lucide-react';
 import { use, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { AreaTexto, Botao, Entrada, Selecao } from '@/app/_ui/campos';
-import { Aviso, Erro, Estados, Sucesso, useCarga } from '@/app/_ui/estados';
+import { Aviso, Erro, Estados, Sucesso, useCarga, Vazio } from '@/app/_ui/estados';
 import { usePode } from '@/app/_ui/sessao';
 import { api, BASE, ErroHttp } from '@/lib/api';
 import { classeSituacao, corCredor, data, ROTULO_SITUACAO, type KitCompleto } from '@/lib/marcas';
@@ -67,10 +68,12 @@ function Identidade({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolea
   const [cores, setCores] = useState(Object.entries(kit.cores));
   const [proibidas, setProibidas] = useState(kit.palavrasProibidas.join(', '));
   const [dominios, setDominios] = useState(kit.dominiosPermitidos.join(', '));
+  const [janela, setJanela] = useState<FaixaJanela[]>(kit.janelaDisparo);
   const { enviar, ocupado, retorno } = useEnvio(aoAtualizar);
   useEffect(() => {
     setF(kit);
     setCores(Object.entries(kit.cores));
+    setJanela(kit.janelaDisparo);
   }, [kit]);
   const mudar = (p: Partial<KitCompleto>) => setF({ ...f, ...p });
   const nulo = (s: string | null) => (s?.trim() ? s.trim() : null);
@@ -96,6 +99,7 @@ function Identidade({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolea
             raioBloco: f.raioBloco,
             statusMarca: f.statusMarca,
             observacao: nulo(f.observacao),
+            janelaDisparo: janela,
           },
         }),
       'Brand Kit salvo.',
@@ -137,7 +141,22 @@ function Identidade({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolea
 
         <fieldset disabled={!pode} className="grid gap-2">
           <legend className="crm-rotulo">Cores</legend>
-          {cores.length === 0 && <p className="crm-nota">Nenhuma cor cadastrada.</p>}
+          {cores.length === 0 && (
+            <Vazio
+              compacto
+              icone={Palette}
+              titulo="Nenhuma cor cadastrada"
+              acao={
+                pode ? (
+                  <Botao type="button" secundario onClick={() => setCores([['primaria', '']])}>
+                    Adicionar cor
+                  </Botao>
+                ) : null
+              }
+            >
+              Sem cor, a faixa de contexto e o chip do credor usam o neutro do sistema.
+            </Vazio>
+          )}
           {cores.map(([nome, cor], i) => {
             const valida = /^#[0-9A-Fa-f]{6}$/.test(cor);
             const cBranco = valida ? razaoContraste(cor, BRANCO) : 0;
@@ -171,6 +190,8 @@ function Identidade({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolea
             </Botao>
           </div>
         </fieldset>
+
+        <JanelaDisparo janela={janela} pode={pode} aoMudar={setJanela} />
 
         {pode && (
           <div>
@@ -207,6 +228,11 @@ function Autorizacoes({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: bool
         <span className={classeSituacao(kit.situacao.situacao)}>{ROTULO_SITUACAO[kit.situacao.situacao]}</span>{' '}
         <span className="crm-nota">{kit.liberacao.motivo}</span>
       </p>
+      {kit.autorizacoes.length === 0 && (
+        <Vazio compacto icone={ShieldCheck} titulo="Nenhuma autorização registrada" acao={pode ? <a href={`#aut-${kit.id}`} className="crm-btn crm-btn--sec">Registrar autorização</a> : null}>
+          Sem autorização vigente, a exportação da ação fica bloqueada e a peça sai sem logo.
+        </Vazio>
+      )}
       {kit.autorizacoes.length > 0 && (
         <div className="overflow-x-auto">
           <table className="crm-tabela">
@@ -249,6 +275,7 @@ function Autorizacoes({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: bool
       )}
       {pode && (
         <form
+          id={`aut-${kit.id}`}
           className="grid gap-3 md:grid-cols-3 items-end"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -279,7 +306,22 @@ function Regras({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; a
   return (
     <Secao titulo="Regras verbais" ajuda="“Usar” orienta a IA; “evitar” também vira termo barrado no validador.">
       <fieldset disabled={!pode} className="grid gap-2">
-        {itens.length === 0 && <p className="crm-nota">Nenhuma regra.</p>}
+        {itens.length === 0 && (
+          <Vazio
+            compacto
+            icone={BookText}
+            titulo="Nenhuma regra verbal"
+            acao={
+              pode ? (
+                <Botao type="button" secundario onClick={() => setItens([{ tipo: 'usar', termo: '', orientacao: '' }])}>
+                  Adicionar regra
+                </Botao>
+              ) : null
+            }
+          >
+            Regras “usar/evitar” do credor orientam a IA e o validador.
+          </Vazio>
+        )}
         {itens.map((r, i) => (
           <div key={i} className="grid gap-2 md:grid-cols-[120px_200px_1fr_auto] items-end">
             <Selecao rotulo="Tipo" value={r.tipo} onChange={(e) => mudar(i, { tipo: e.target.value as 'usar' | 'evitar' })}>
@@ -326,6 +368,11 @@ function Ofertas({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; 
   const { enviar, ocupado, retorno } = useEnvio(aoAtualizar);
   return (
     <Secao titulo="Ofertas" ajuda="Toda oferta tem fonte e validade. O validador barra texto com desconto ou parcelas acima do que está vigente aqui.">
+      {kit.ofertas.length === 0 && (
+        <Vazio compacto icone={Tag} titulo="Nenhuma oferta cadastrada" acao={pode ? <a href={`#oferta-${kit.id}`} className="crm-btn crm-btn--sec">Cadastrar oferta</a> : null}>
+          Sem oferta vigente, o validador barra texto com desconto ou parcelas.
+        </Vazio>
+      )}
       {kit.ofertas.length > 0 && (
         <div className="overflow-x-auto">
           <table className="crm-tabela">
@@ -372,6 +419,7 @@ function Ofertas({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; 
       )}
       {pode && (
         <form
+          id={`oferta-${kit.id}`}
           className="grid gap-3 md:grid-cols-3 items-end"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -411,6 +459,11 @@ function Canais({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; a
   const { enviar, ocupado, retorno } = useEnvio(aoAtualizar);
   return (
     <Secao titulo="Canais oficiais" ajuda="Links, WhatsApp e telefones que podem aparecer nas mensagens, com fonte e validade.">
+      {kit.canais.length === 0 && (
+        <Vazio compacto icone={Smartphone} titulo="Nenhum canal oficial" acao={pode ? <a href={`#canal-${kit.id}`} className="crm-btn crm-btn--sec">Cadastrar canal</a> : null}>
+          WhatsApps vigentes entram no rodízio do mailing (DF-06).
+        </Vazio>
+      )}
       {kit.canais.length > 0 && (
         <ul className="grid gap-2">
           {kit.canais.map((c) => (
@@ -432,6 +485,7 @@ function Canais({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; a
       )}
       {pode && (
         <form
+          id={`canal-${kit.id}`}
           className="grid gap-3 md:grid-cols-3 items-end"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -564,5 +618,68 @@ export default function PaginaKit({ params }: { params: Promise<{ id: string }> 
         );
       }}
     </Estados>
+  );
+}
+
+// ---------- Janela de disparo (DF-07) ----------
+
+function JanelaDisparo({ janela, pode, aoMudar }: { janela: FaixaJanela[]; pode: boolean; aoMudar: (j: FaixaJanela[]) => void }) {
+  const usados = new Set(janela.flatMap((f) => f.dias));
+  const mudar = (i: number, p: Partial<FaixaJanela>) => aoMudar(janela.map((f, j) => (j === i ? { ...f, ...p } : f)));
+  const livres = [1, 2, 3, 4, 5, 6, 7].filter((d) => !usados.has(d));
+  return (
+    <fieldset disabled={!pode} className="grid gap-2">
+      <legend className="crm-rotulo">Janela de disparo (DF-07)</legend>
+      <p className="crm-nota">Horário permitido para enviar. Vai no manifesto e pode virar coluna do mailing. Atual: {descreverJanela(janela)}.</p>
+      {janela.length === 0 && (
+        <Vazio
+          compacto
+          icone={Clock}
+          titulo="Sem janela cadastrada"
+          acao={
+            pode ? (
+              <Botao type="button" secundario onClick={() => aoMudar([{ dias: [1, 2, 3, 4, 5], inicio: '08:00', fim: '20:00' }])}>
+                Adicionar faixa
+              </Botao>
+            ) : null
+          }
+        >
+          Confirme com o credor (e com a regra do estado) os horários de contato de cobrança.
+        </Vazio>
+      )}
+      {janela.map((f, i) => (
+        <div key={i} className="flex flex-wrap items-end gap-3">
+          <div role="group" aria-label={`Dias da faixa ${i + 1}`} className="flex flex-wrap gap-2">
+            {[1, 2, 3, 4, 5, 6, 7].map((d) => {
+              const ocupadoPorOutra = usados.has(d) && !f.dias.includes(d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  className="crm-chip"
+                  aria-pressed={f.dias.includes(d)}
+                  disabled={ocupadoPorOutra}
+                  onClick={() => mudar(i, { dias: f.dias.includes(d) ? f.dias.filter((x) => x !== d) : [...f.dias, d].sort((a, b) => a - b) })}
+                >
+                  {SIGLA_DIA[d]}
+                </button>
+              );
+            })}
+          </div>
+          <Entrada rotulo="De" type="time" value={f.inicio} onChange={(e) => mudar(i, { inicio: e.target.value })} required />
+          <Entrada rotulo="Até" type="time" value={f.fim} onChange={(e) => mudar(i, { fim: e.target.value })} required />
+          <Botao type="button" secundario onClick={() => aoMudar(janela.filter((_, j) => j !== i))}>
+            Remover
+          </Botao>
+        </div>
+      ))}
+      {janela.length > 0 && livres.length > 0 && (
+        <div>
+          <Botao type="button" secundario onClick={() => aoMudar([...janela, { dias: [livres[0]!], inicio: '08:00', fim: '14:00' }])}>
+            Adicionar faixa
+          </Botao>
+        </div>
+      )}
+    </fieldset>
   );
 }

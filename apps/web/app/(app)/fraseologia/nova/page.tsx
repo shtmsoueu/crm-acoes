@@ -248,7 +248,7 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
         {variacoes.some((v) => v.salva) && <Sucesso>Rascunho salvo. Envie para revisão na biblioteca.</Sucesso>}
       </div>
 
-      <aside className="lg:sticky lg:top-20">
+      <aside className="lg:sticky lg:top-16">
         <Celular texto={atual?.texto ?? ''} remetente={kit?.nome ?? 'Remetente'} valores={valores ?? undefined} />
       </aside>
     </div>

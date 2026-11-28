@@ -1,9 +1,10 @@
 'use client';
 // DF-08 / DC-03: código do banco de origem → nome exibível. Sem mapeamento, o nome não vai para a peça.
+import { Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { Botao } from '@/app/_ui/campos';
-import { Aviso, Erro, Estados, Sucesso, useCarga } from '@/app/_ui/estados';
+import { Aviso, Erro, Estados, Sucesso, useCarga, Vazio } from '@/app/_ui/estados';
 import { usePode } from '@/app/_ui/sessao';
 import { api, ErroHttp } from '@/lib/api';
 
@@ -59,8 +60,21 @@ function Editor({ inicial, podeEditar, aoSalvar }: { inicial: Banco[]; podeEdita
           <tbody>
             {itens.length === 0 && (
               <tr>
-                <td colSpan={4} className="crm-nota">
-                  Nenhum banco mapeado. Enquanto isso, o nome do banco não aparece nas mensagens.
+                <td colSpan={4}>
+                  <Vazio
+                    compacto
+                    icone={Landmark}
+                    titulo="Nenhum banco mapeado"
+                    acao={
+                      podeEditar ? (
+                        <Botao type="button" secundario onClick={() => setItens([{ codigo: '', nome: '', exibirNome: true }])}>
+                          Adicionar banco
+                        </Botao>
+                      ) : null
+                    }
+                  >
+                    Enquanto isso, o nome do banco de origem não aparece nas mensagens.
+                  </Vazio>
                 </td>
               </tr>
             )}

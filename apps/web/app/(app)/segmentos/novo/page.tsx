@@ -1,4 +1,5 @@
 'use client';
+import { Database } from 'lucide-react';
 import type { ConexaoPublica } from '@crm/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -45,7 +46,7 @@ function Formulario({ conexoes }: { conexoes: ConexaoPublica[] }) {
   }
 
   return (
-    <form className="grid gap-5" onSubmit={salvar} noValidate>
+    <form className="grid gap-6" onSubmit={salvar} noValidate>
       <section className="crm-secao" aria-label="Identificação">
         <div className="grid gap-3 md:grid-cols-3">
           <Entrada rotulo="Nome do segmento" value={nome} onChange={(e) => setNome(e.target.value)} erro={erros.nome} />
@@ -94,8 +95,16 @@ export default function NovoSegmento() {
       <Estados
         carga={carga}
         vazio={
-          <Vazio titulo="Nenhuma fonte de dados">
-            Cadastre uma <Link className="crm-link" href="/conexoes">conexão ou arquivo</Link> primeiro.
+          <Vazio
+            icone={Database}
+            titulo="Nenhuma fonte de dados"
+            acao={
+              <Link href="/conexoes" className="crm-btn">
+                Cadastrar fonte
+              </Link>
+            }
+          >
+            O segmento lê de uma conexão somente leitura ou de um arquivo CSV/XLSX.
           </Vazio>
         }
       >

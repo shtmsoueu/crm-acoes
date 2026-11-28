@@ -1,7 +1,8 @@
 'use client';
 // Segmento: executar (prévia = contagem + funil + 20 linhas mascaradas), congelar snapshot,
 // histórico de versões imutáveis e criação de nova versão.
-import type { DefinicaoParametro, Funil as TFunil, LeadMascarado, ResultadoPreview, ResultadoValidacaoSql, ValoresParametros } from '@crm/contracts';
+import type { DefinicaoParametro, Funil as TFunil, JobPublico, LeadMascarado, ResultadoPreview, ResultadoValidacaoSql, ValoresParametros } from '@crm/contracts';
+import { Layers } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -11,7 +12,9 @@ import { Aviso, Carregando, Erro, Estados, Sucesso, useCarga, Vazio } from '@/ap
 import { EditorDefinicao, limparDefinicao, type Definicao, type TipoFonte } from '@/app/_ui/segmento/editor';
 import { ErroDetalhado } from '@/app/_ui/segmento/erro';
 import { Amostra, Funil } from '@/app/_ui/segmento/funil';
+import { ProgressoJob } from '@/app/_ui/job';
 import { usePode } from '@/app/_ui/sessao';
+import { terminou, useJob } from '@/lib/jobs';
 import { api } from '@/lib/api';
 import { dataHora, numero, ROTULO_TIPO_CONEXAO } from '@/lib/rotulos';
 
@@ -91,7 +94,10 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
   const versao = seg.versoes.find((v) => v.numero === numeroVersao) ?? seg.versoes[0]!;
   const [valores, setValores] = useState<Record<string, string>>({});
   const [resultado, setResultado] = useState<ResultadoPreview | null>(null);
-  const [snap, setSnap] = useState<{ id: string; total: number } | null>(null);
+  const [pedido, setPedido] = useState<JobPublico | null>(null);
+  const job = useJob(pedido, (j) => {
+    if (j.status === 'concluido') aoCongelar();
+  });
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState<'previa' | 'snapshot' | null>(null);
 
@@ -106,7 +112,7 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
     e.preventDefault();
     setOcupado('previa');
     setErro(null);
-    setSnap(null);
+    setPedido(null);
     try {
       setResultado(await api<ResultadoPreview>(`/segmentos/${seg.id}/previa`, { corpo: corpo() }));
     } catch (e) {
@@ -121,9 +127,8 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
     setOcupado('snapshot');
     setErro(null);
     try {
-      const r = await api<{ id: string; total: number }>(`/segmentos/${seg.id}/snapshots`, { corpo: corpo() });
-      setSnap(r);
-      aoCongelar();
+      // O snapshot roda no worker: a API devolve o job e a tela acompanha o progresso.
+      setPedido(await api<JobPublico>(`/segmentos/${seg.id}/snapshots`, { corpo: corpo() }));
     } catch (e) {
       setErro(e);
     } finally {
@@ -185,12 +190,13 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
           <h3 className="crm-h3">Amostra mascarada ({numero(resultado.amostra.length)} de {numero(resultado.total)})</h3>
           <Amostra leads={resultado.amostra} />
           <div className="flex flex-wrap items-center gap-4">
-            <Botao type="button" ocupado={ocupado === 'snapshot'} onClick={() => void congelar()}>
+            <Botao type="button" ocupado={ocupado === 'snapshot' || (job != null && !terminou(job))} onClick={() => void congelar()}>
               Congelar snapshot
             </Botao>
             <span className="crm-nota">Executa de novo e guarda o resultado com data e hora. Não pode ser alterado depois.</span>
           </div>
-          {snap && <Sucesso>Snapshot criado com {numero(snap.total)} leads.</Sucesso>}
+          {job && <ProgressoJob job={job} />}
+          {job?.status === 'concluido' && <Sucesso>Snapshot criado com {numero((job.resultado as { total: number }).total)} leads.</Sucesso>}
         </div>
       )}
     </section>
@@ -207,7 +213,22 @@ function Snapshots({ segId, versaoCarga }: { segId: string; versaoCarga: number 
       <h2 id="snapshots" className="crm-h2">
         Snapshots
       </h2>
-      <Estados carga={carga} vazio={<Vazio titulo="Nenhum snapshot">Gere uma prévia e congele o resultado para registrar “para quem foi enviado”.</Vazio>}>
+      <Estados
+        carga={carga}
+        vazio={
+          <Vazio
+            icone={Layers}
+            titulo="Nenhum snapshot"
+            acao={
+              <a href="#executar" className="crm-btn crm-btn--sec">
+                Gerar prévia
+              </a>
+            }
+          >
+            Gere a prévia e congele o resultado para registrar “para quem foi enviado”.
+          </Vazio>
+        }
+      >
         {(lista) => (
           <div className="overflow-x-auto">
             <table className="crm-tabela">

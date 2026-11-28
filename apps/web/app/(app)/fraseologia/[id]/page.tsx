@@ -175,7 +175,7 @@ export default function PaginaFraseologia({ params }: { params: Promise<{ id: st
                 </ul>
               </section>
             </div>
-            <aside className="lg:sticky lg:top-20">
+            <aside className="lg:sticky lg:top-16">
               <Celular texto={f.texto} remetente={f.brandKitNome} valores={f.valoresPiorCaso ?? undefined} />
             </aside>
           </div>

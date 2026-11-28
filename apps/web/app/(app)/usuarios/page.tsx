@@ -1,4 +1,5 @@
 'use client';
+import { UserCog } from 'lucide-react';
 import { Papel, ROTULO_PAPEL, type UsuarioPublico } from '@crm/contracts';
 import { useState, type FormEvent } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
@@ -145,7 +146,22 @@ export default function Usuarios() {
         <h2 id="lista-usuarios" className="crm-h2">
           Usuários da empresa
         </h2>
-        <Estados carga={carga} vazio={<Vazio titulo="Nenhum usuário além de você" />}>
+        <Estados
+          carga={carga}
+          vazio={
+            <Vazio
+              icone={UserCog}
+              titulo="Nenhum usuário além de você"
+              acao={
+                <a href="#novo-usuario" className="crm-btn crm-btn--sec">
+                  Criar usuário
+                </a>
+              }
+            >
+              Crie Analistas, Aprovadores e Visualizadores com o formulário acima.
+            </Vazio>
+          }
+        >
           {(lista) => (
             <div className="overflow-x-auto">
               <table className="crm-tabela">

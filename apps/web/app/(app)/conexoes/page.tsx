@@ -1,6 +1,7 @@
 'use client';
 // Conexões (doc 02 §3): modo A (PostgreSQL / SQL Server somente leitura) e modo C (upload CSV/XLSX).
 // A senha só vai do navegador para a API; nunca volta (a lista não tem credenciais).
+import { Database } from 'lucide-react';
 import type { ConexaoPublica, ResultadoTesteConexao } from '@crm/contracts';
 import { useState, type FormEvent } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
@@ -248,8 +249,18 @@ export default function Conexoes() {
         <Estados
           carga={carga}
           vazio={
-            <Vazio titulo="Nenhuma conexão ainda">
-              {podeGerir ? 'Conecte um banco somente leitura ou envie um arquivo abaixo.' : 'Peça a um Owner ou Admin para cadastrar a fonte de dados.'}
+            <Vazio
+              icone={Database}
+              titulo="Nenhuma conexão ainda"
+              acao={
+                podeGerir ? (
+                  <a href="#nova-fonte" className="crm-btn">
+                    Cadastrar fonte
+                  </a>
+                ) : null
+              }
+            >
+              {podeGerir ? 'Conecte um banco somente leitura ou envie um arquivo CSV/XLSX.' : 'Peça a um Owner ou Admin para cadastrar a fonte de dados.'}
             </Vazio>
           }
         >
@@ -264,7 +275,7 @@ export default function Conexoes() {
       </section>
 
       {podeGerir ? (
-        <section className="crm-secao" aria-label="Nova fonte de dados">
+        <section id="nova-fonte" className="crm-secao" aria-label="Nova fonte de dados">
           <div className="crm-abas" role="tablist">
             <button type="button" role="tab" className="crm-aba" aria-selected={aba === 'bd'} onClick={() => setAba('bd')}>
               Banco de dados (conexão direta)

@@ -85,7 +85,7 @@ export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValid
   const alternar = (lista: string[], item: string) => (lista.includes(item) ? lista.filter((x) => x !== item) : [...lista, item]);
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       {ehBanco && (
         <section className="grid gap-3" aria-labelledby="sec-sql">
           <h3 id="sec-sql" className="crm-h3">

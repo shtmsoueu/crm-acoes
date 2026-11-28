@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { ScrollText } from 'lucide-react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { Estados, SemPermissao, useCarga, Vazio } from '@/app/_ui/estados';
 import { usePode } from '@/app/_ui/sessao';
@@ -24,7 +26,22 @@ export default function Auditoria() {
     <>
       <Cabecalho sobrelinha="Segurança" titulo="Trilha de" destaque="auditoria" />
       <section className="crm-secao" aria-label="Eventos">
-        <Estados carga={carga} vazio={<Vazio titulo="Nenhum evento ainda" />}>
+        <Estados
+          carga={carga}
+          vazio={
+            <Vazio
+              icone={ScrollText}
+              titulo="Nenhum evento ainda"
+              acao={
+                <Link href="/usuarios" className="crm-btn crm-btn--sec">
+                  Ver usuários
+                </Link>
+              }
+            >
+              Logins, alterações e exportações aparecem aqui assim que acontecerem.
+            </Vazio>
+          }
+        >
           {(eventos) => (
             <div className="overflow-x-auto">
               <table className="crm-tabela">

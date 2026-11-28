@@ -8,6 +8,7 @@ import type {
   RegraVerbal,
   StatusFraseologia,
   StatusMarca,
+  FaixaJanela,
 } from '@crm/contracts';
 import type { CSSProperties } from 'react';
 
@@ -40,6 +41,7 @@ export interface KitResumo {
   raioBloco: 16 | 24 | 32;
   statusMarca: StatusMarca;
   observacao: string | null;
+  janelaDisparo: FaixaJanela[];
   arquivado: boolean;
   situacao: Situacao;
   liberacao: Liberacao;
