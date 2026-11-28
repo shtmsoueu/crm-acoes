@@ -9,6 +9,7 @@
     "REDIS_URL",
     "API_URL",
     "PORT",
+    "HOST",
     "CI",
     "NODE_ENV",
     "JWT_SEGREDO",
