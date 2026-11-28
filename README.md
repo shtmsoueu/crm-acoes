@@ -5,18 +5,19 @@ SaaS multi-tenant para operações de cobrança. A unidade central é a **Ação
 
 A especificação está em [`docs/`](docs/). Comece pelo [`CLAUDE.md`](CLAUDE.md), que dá a ordem de leitura. As premissas em aberto estão em [`docs/DECISOES-PENDENTES.md`](docs/DECISOES-PENDENTES.md).
 
-**Estado atual:** Fase 0 (fundações) concluída. Fase 1 ainda não começou.
+**Estado atual:** Fases 0, 1a, 1b e 1c concluídas (Fase 1 do roadmap: ação de SMS de ponta a ponta sem planilha). Próxima: Fase 2.
 
 ## Estrutura
 
 ```
 apps/
-  web/           Next.js (App Router) + Tailwind 3 com o preset do design system
+  web/           Next.js (App Router) + Tailwind 3 com o preset do design system · ícones lucide-react
   api/           NestJS · migrations SQL em db/migrations · RLS por tenant
-  worker/        Consumidores BullMQ (Redis)
+  worker/        Jobs da plataforma (snapshot, qualidade, mailing, retorno): BullMQ ou tabela jobs
 packages/
   ui/            Tokens (docs/11-design-tokens.json) → CSS variables, preset Tailwind, componentes crm-*
   sms-counter/   Contagem GSM-7/UCS-2, segmentação, transliteração PT-BR, pior caso (DF-01)
+  mailing/       Merge e recontagem por linha, A/B estratificado, rodízio de WhatsApp, CSV e retorno
   contracts/     Schemas zod compartilhados
 docker-compose.yml   PostgreSQL 18 + Redis 7
 ```
@@ -74,6 +75,19 @@ Abra http://localhost:3000. A página mostra a saúde de **web → API → banco
 4. Salve uma variação com código, envie para revisão e aprove com um usuário que tenha a permissão "aprovar".
 
 A API publica a documentação OpenAPI em http://localhost:3000/api/openapi.json.
+
+### Ações, mailing e retorno (Fase 1c)
+
+1. Rode `pnpm db:migrate` para aplicar a migration `0006`.
+2. O **worker** executa snapshot, qualidade do lote, exportação e retorno. Ele usa o mesmo `.env` da API (`DATABASE_URL` e as chaves). Sem `REDIS_URL`, ele consulta a tabela `jobs` a cada segundo; com Redis, recebe os jobs pelo BullMQ. Em produção, `REDIS_URL` é obrigatório na API e no worker.
+3. Em **Perfis de exportação**, cadastre o layout da plataforma (telefone, mensagem e Cod_Modelo são obrigatórios).
+4. Em **Ações → Nova ação**, escolha credor, fase, segmento e de 1 a 5 textos aprovados (A/B). Na tela da ação:
+   - **Gerar snapshot**: congela o público (com progresso).
+   - **Conferir qualidade**: % OK, barrados por motivo, maior mensagem, A/B por faixa, rodízio de WhatsApp e amostra.
+   - **Exportar mailing**: bloqueado sem autorização de marca vigente (P45) e sem texto aprovado. Gera as partes, o relatório de exceções e o manifesto com SHA-256. **Links** gera URLs assinadas (24 h); os arquivos somem em `MAILING_DIAS_ARQUIVO` dias (padrão 7) e o manifesto fica.
+   - **Importar retorno**: "SAIR" e afins entram na lista de supressão do tenant.
+
+Teste com 100 mil linhas fictícias: `pnpm --filter @crm/api exec vitest run test/acoes-mailing.e2e.test.ts`.
 
 ### Health-check ponta a ponta
 
