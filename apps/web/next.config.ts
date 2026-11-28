@@ -15,6 +15,11 @@ const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // O rewrite para a API só repassa os primeiros 10 MB do corpo por padrão: um upload maior chegava cortado.
+    // A API aceita arquivos de até 50 MB (carteira e retorno); a folga cobre o envelope multipart.
+    proxyClientMaxBodySize: '55mb',
+  },
   async rewrites() {
     return [
       { source: '/api/v1/:caminho*', destination: `${API_URL}/v1/:caminho*` },
