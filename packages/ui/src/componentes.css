@@ -49,7 +49,7 @@
 .crm-h2 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--crm-esp-2);
   font-family: var(--crm-fonte-titulos);
   font-size: var(--crm-fs-h2);
   font-weight: var(--crm-peso-semibold);
@@ -173,8 +173,8 @@
 .crm-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
+  gap: var(--crm-esp-2);
+  padding: var(--crm-esp-1) var(--crm-esp-3);
   border-radius: var(--crm-raio-sm);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   background: var(--crm-superficie-card);
@@ -198,7 +198,7 @@
 .crm-seg {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--crm-esp-1);
   padding: var(--crm-esp-1);
   background: var(--crm-superficie-pagina);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
@@ -207,7 +207,7 @@
 .crm-seg button {
   all: unset;
   cursor: pointer;
-  padding: 7px 14px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   border-radius: var(--crm-raio-sm);
   font-size: var(--crm-fs-corpo);
   color: var(--crm-texto-secundario);
@@ -226,7 +226,7 @@
 }
 .crm-abas {
   display: flex;
-  gap: 6px;
+  gap: var(--crm-esp-2);
   border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
   overflow-x: auto;
 }
@@ -234,8 +234,8 @@
   all: unset;
   position: relative;
   cursor: pointer;
-  padding: 12px 4px;
-  margin-right: 14px;
+  padding: var(--crm-esp-3) var(--crm-esp-1);
+  margin-right: var(--crm-esp-3);
   font-size: var(--crm-fs-corpo);
   color: var(--crm-texto-secundario);
   white-space: nowrap;
@@ -277,7 +277,7 @@
   font: inherit;
   font-size: var(--crm-fs-corpo);
   min-height: var(--crm-campo-altura);
-  padding: var(--crm-esp-2) 10px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   border-radius: var(--crm-raio-sm);
   background: var(--crm-superficie-card);
@@ -338,9 +338,9 @@
   background: var(--crm-superficie-pagina);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   border-radius: var(--crm-raio-sm);
-  padding: 10px 12px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   display: grid;
-  gap: 2px;
+  gap: var(--crm-esp-1);
 }
 /* Sombra só em sobreposição (DV-07) */
 .crm-janela-fundo {
@@ -377,7 +377,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--crm-esp-1);
-  padding: 2px var(--crm-esp-2);
+  padding: var(--crm-esp-1) var(--crm-esp-2);
   border-radius: var(--crm-raio-pill);
   font-size: var(--crm-selo-fs);
   font-weight: var(--crm-peso-bold);
@@ -424,7 +424,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--crm-esp-2);
-  padding: 2px 10px;
+  padding: var(--crm-esp-1) var(--crm-esp-2);
   border-radius: var(--crm-raio-pill);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   background: var(--crm-superficie-card);
@@ -444,7 +444,7 @@
 .crm-alerta {
   display: grid;
   gap: var(--crm-esp-1);
-  padding: 12px 14px;
+  padding: var(--crm-esp-3) var(--crm-esp-4);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   border-left: 3px solid var(--crm-estado-atencao);
   border-radius: var(--crm-raio-sm);
@@ -462,7 +462,7 @@
 }
 .crm-lista li {
   position: relative;
-  padding-left: 22px;
+  padding-left: var(--crm-esp-5);
 }
 .crm-lista li::before {
   content: '';
@@ -488,13 +488,13 @@
   font-weight: var(--crm-peso-semibold);
   color: var(--crm-texto-secundario);
   background: var(--crm-superficie-cabecalho-tabela);
-  padding: 6px var(--crm-esp-2);
+  padding: var(--crm-esp-2);
   border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
   white-space: nowrap;
 }
 .crm-tabela td {
   text-align: right;
-  padding: 7px var(--crm-esp-2);
+  padding: var(--crm-esp-2);
   border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
   white-space: nowrap;
 }
@@ -567,7 +567,7 @@
 .crm-celular__balao {
   align-self: flex-start;
   max-width: 92%;
-  padding: 10px 12px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   border-radius: var(--crm-raio-md);
   background: var(--crm-superficie-card);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
@@ -581,4 +581,61 @@
   font-size: var(--crm-fs-pequeno);
   color: var(--crm-texto-secundario);
   text-align: right;
+}
+
+/* ---------- 13. Estado vazio, progresso e distribuição (Fase 1c) ---------- */
+/* Vazio: ícone de traço + frase + ação (nunca imagem decorativa nas telas de trabalho). */
+.crm-vazio {
+  display: grid;
+  justify-items: start;
+  gap: var(--crm-esp-3);
+}
+.crm-vazio__icone {
+  color: var(--crm-texto-secundario);
+  flex: none;
+}
+.crm-vazio--compacto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--crm-esp-3);
+  padding: var(--crm-esp-3) 0;
+}
+.crm-icone-texto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--crm-esp-2);
+}
+.crm-progresso {
+  height: var(--crm-esp-2);
+  border-radius: var(--crm-raio-pill);
+  background: var(--crm-superficie-pagina);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  overflow: hidden;
+}
+.crm-progresso__barra {
+  height: 100%;
+  background: var(--crm-acao-fundo);
+  transition: width var(--crm-transicao);
+}
+.crm-barras {
+  display: grid;
+  gap: var(--crm-esp-2);
+}
+.crm-barras__linha {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--crm-esp-3);
+  font-size: var(--crm-fs-pequeno);
+}
+.crm-barras__trilho {
+  height: var(--crm-esp-3);
+  border-radius: var(--crm-raio-xs);
+  background: var(--crm-superficie-pagina);
+}
+.crm-barras__valor {
+  height: 100%;
+  border-radius: var(--crm-raio-xs);
+  background: var(--crm-acao-fundo);
 }

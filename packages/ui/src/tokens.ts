@@ -123,8 +123,18 @@ export function presetTailwind(resolvido: ArquivoTokens) {
   const faseTexto = grupo('fase-texto');
   const fase = Object.fromEntries(Object.entries(grupo('fase')).filter(([k]) => !k.startsWith('texto-')));
 
+  // DV-06: a escala de espaço do Tailwind é SUBSTITUÍDA (não estendida) pela base 4 dos tokens.
+  // A chave segue o valor em px/4 (p-4 = 16 px), então p-5 (20 px) ou gap-2.5 (10 px) simplesmente não existem.
+  const esp = grupo('esp');
+  const spacing: Record<string, string> = { 0: '0px', px: '1px' };
+  for (const [n, chave] of Object.entries(esp)) {
+    const pxs = Number(String(v[`${PREFIXO}-esp-${n}`]).replace('px', ''));
+    spacing[String(pxs / 4)] = chave;
+  }
+
   return {
     theme: {
+      spacing,
       extend: {
         colors: {
           tinta: ref('neutro-tinta'),

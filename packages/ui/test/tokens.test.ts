@@ -117,3 +117,31 @@ describe('preset Tailwind', () => {
     expect(p.theme.extend.borderRadius).toHaveProperty('pill', 'var(--crm-raio-pill)');
   });
 });
+
+describe('espaçamento só na base 4 dos tokens (DV-06)', () => {
+  it('toda margem, padding e gap do componentes.css usa var(--crm-esp-*) (ou 0/auto)', () => {
+    const declaracoes = [...semComentarios.matchAll(/^\s*((?:row-|column-)?gap|padding(?:-[a-z]+)?|margin(?:-[a-z]+)?)\s*:\s*([^;]+);/gm)];
+    expect(declaracoes.length).toBeGreaterThan(20);
+    const fora = declaracoes
+      .map(([, prop, valor]) => [prop, valor!.trim()] as const)
+      .filter(([, valor]) => !/^clamp\(var\(--crm-esp-\d\), [\d.]+vw, var\(--crm-esp-\d\)\)$/.test(valor))
+      .filter(([, valor]) => !valor.split(/\s+/).every((parte) => /^(0|auto|var\(--crm-(esp-\d|botao-padding-x)\))$/.test(parte)));
+    expect(fora).toEqual([]);
+  });
+
+  it('o preset do Tailwind substitui a escala: só 0, px e os passos dos tokens', () => {
+    const spacing = (presetTailwind(resolvido).theme as { spacing: Record<string, string> }).spacing;
+    expect(spacing).toEqual({
+      0: '0px',
+      px: '1px',
+      1: 'var(--crm-esp-1)',
+      2: 'var(--crm-esp-2)',
+      3: 'var(--crm-esp-3)',
+      4: 'var(--crm-esp-4)',
+      6: 'var(--crm-esp-5)',
+      8: 'var(--crm-esp-6)',
+      12: 'var(--crm-esp-7)',
+      16: 'var(--crm-esp-8)',
+    });
+  });
+});
