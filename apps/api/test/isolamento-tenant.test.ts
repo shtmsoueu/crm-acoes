@@ -223,7 +223,16 @@ describe('funções de autenticação (SECURITY DEFINER)', () => {
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.prosecdef`,
     );
-    expect(rows.map((r) => r.proname).sort()).toEqual(['auth_localizar_login', 'auth_resolver_sessao', 'auth_resolver_token', 'onboarding_criar_empresa']);
+    // Inventário fechado: função definer nova só entra aqui de propósito (0006: reserva de jobs e limpeza do worker).
+    expect(rows.map((r) => r.proname).sort()).toEqual([
+      'auth_localizar_login',
+      'auth_resolver_sessao',
+      'auth_resolver_token',
+      'exportacoes_expiradas',
+      'jobs_encerrar_abandonados',
+      'jobs_reservar',
+      'onboarding_criar_empresa',
+    ]);
     for (const r of rows) {
       expect(r.dono, r.proname).toBe('crm_auth');
       expect(r.config, r.proname).toContain('search_path=public, pg_temp');
@@ -276,5 +285,57 @@ describe('isolamento nas tabelas da Fase 1a', () => {
   it('versões de segmento são imutáveis (nem o dono altera)', async () => {
     await expect(admin.query("UPDATE segment_versions SET definicao = '{\"x\":1}'")).rejects.toThrow(/imutável/);
     await expect(admin.query('DELETE FROM segment_versions')).rejects.toThrow(/imutável/);
+  });
+});
+
+describe('isolamento nas tabelas da Fase 1c (ação, jobs, mailing, retorno)', () => {
+  const tabelas = ['export_profiles', 'acoes', 'acao_variacoes', 'jobs', 'action_exports', 'export_linhas', 'retornos', 'retorno_eventos', 'telefones_invalidos'];
+  const KIT_A = 'aaaaaaaa-4444-4000-8000-000000000001';
+  const KIT_B = 'bbbbbbbb-4444-4000-8000-000000000001';
+  const ACAO_A = 'aaaaaaaa-5555-4000-8000-000000000001';
+  const ACAO_B = 'bbbbbbbb-5555-4000-8000-000000000001';
+  const JOB_B = 'bbbbbbbb-6666-4000-8000-000000000001';
+
+  beforeAll(async () => {
+    await admin.query(`
+      INSERT INTO brand_kits (id, tenant_id, tipo, nome) VALUES ('${KIT_A}', '${TENANT_A}', 'credor', 'Credor A'), ('${KIT_B}', '${TENANT_B}', 'credor', 'Credor B');
+      INSERT INTO export_profiles (tenant_id, nome, plataforma, colunas) VALUES
+        ('${TENANT_A}', 'Perfil A', 'Plataforma X', '[{"titulo":"t","campo":"telefone"}]'), ('${TENANT_B}', 'Perfil B', 'Plataforma X', '[{"titulo":"t","campo":"telefone"}]');
+      INSERT INTO acoes (id, tenant_id, nome, fase, brand_kit_id, segment_id) VALUES
+        ('${ACAO_A}', '${TENANT_A}', 'Acao A', 'atraso', '${KIT_A}', 'aaaaaaaa-3333-4000-8000-000000000001'),
+        ('${ACAO_B}', '${TENANT_B}', 'Acao B', 'atraso', '${KIT_B}', 'bbbbbbbb-3333-4000-8000-000000000001');
+      INSERT INTO jobs (tenant_id, tipo, acao_id) VALUES ('${TENANT_A}', 'qualidade', '${ACAO_A}');
+      INSERT INTO jobs (id, tenant_id, tipo, acao_id, criado_em) VALUES ('${JOB_B}', '${TENANT_B}', 'qualidade', '${ACAO_B}', now() - interval '1 hour');
+      INSERT INTO telefones_invalidos (tenant_id, telefone_hash) VALUES ('${TENANT_A}', '\\x01'), ('${TENANT_B}', '\\x01');
+    `);
+  });
+
+  it.each(tabelas)('%s: sem contexto devolve 0 linhas', async (t) => {
+    expect((await banco.consultaTecnica(`SELECT * FROM ${t}`)).rowCount).toBe(0);
+  });
+
+  it.each(['export_profiles', 'acoes', 'jobs', 'telefones_invalidos'])('%s: tenant A só vê o A', async (t) => {
+    const linhas = await banco.comTenant(TENANT_A, async (c) => (await c.query(`SELECT tenant_id FROM ${t}`)).rows);
+    expect(linhas.length).toBeGreaterThan(0);
+    expect(new Set(linhas.map((l) => l.tenant_id))).toEqual(new Set([TENANT_A]));
+  });
+
+  it('tenant A não altera job nem ação do B (0 linhas) e não cria ação no B', async () => {
+    const r = await banco.comTenant(TENANT_A, (c) => c.query("UPDATE jobs SET status = 'falhou' WHERE id = $1", [JOB_B]));
+    expect(r.rowCount).toBe(0);
+    await expect(
+      banco.comTenant(TENANT_A, (c) => c.query("INSERT INTO acoes (tenant_id, nome, fase, brand_kit_id, segment_id) VALUES ($1, 'x', 'atraso', $2, 'bbbbbbbb-3333-4000-8000-000000000001')", [TENANT_B, KIT_B])),
+    ).rejects.toMatchObject(NEGADO_POR_RLS);
+  });
+
+  it('jobs_reservar devolve só (id, tenant, tipo) e reserva cada job uma vez', async () => {
+    const { rows, fields } = await banco.consultaTecnica('SELECT * FROM jobs_reservar($1)', [JOB_B]);
+    expect(fields.map((f) => f.name)).toEqual(['id', 'tenant_id', 'tipo']);
+    expect(rows[0]).toEqual({ id: JOB_B, tenant_id: TENANT_B, tipo: 'qualidade' });
+    expect((await banco.consultaTecnica('SELECT * FROM jobs_reservar($1)', [JOB_B])).rowCount).toBe(0);
+  });
+
+  it('crm_app não assume o papel dono das funções de job', async () => {
+    await expect(banco.consultaTecnica('SET ROLE crm_auth')).rejects.toMatchObject(NEGADO);
   });
 });

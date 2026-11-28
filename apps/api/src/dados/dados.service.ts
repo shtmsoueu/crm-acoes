@@ -34,6 +34,10 @@ import { ConectorSqlServer } from './conectores/sqlserver.js';
 
 const TAMANHO_AMOSTRA = 20;
 
+/** Progresso de um job (0–100) com a etapa em português para a tela. */
+export type Progresso = (percentual: number, etapa: string) => Promise<void>;
+const semProgresso: Progresso = async () => undefined;
+
 interface LinhaConexao {
   id: string;
   nome: string;
@@ -406,17 +410,38 @@ export class DadosService {
     };
   }
 
-  /** Congela o resultado: leads gravados com CPF só em HMAC + cifrado. */
-  async criarSnapshot(s: SessaoAtual, id: string, entrada: { parametros: ValoresParametros; versao?: number }, ip: string | null) {
+  /** Antes de enfileirar o snapshot: o segmento (e a versão) existem; registra o pedido na auditoria. */
+  async validarPedidoSnapshot(c: pg.PoolClient, s: SessaoAtual, segmentoId: string, versao: number | undefined, acaoId: string | null, ip: string | null) {
+    const seg = (await c.query<{ versao_atual: number; arquivado: boolean }>('SELECT versao_atual, arquivado FROM segments WHERE id = $1', [segmentoId])).rows[0];
+    if (!seg) throw naoEncontrado('Segmento');
+    if (versao !== undefined && versao > seg.versao_atual) throw naoEncontrado('Versão');
+    await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'segmento.snapshot_solicitado', entidade: 'segment', entidadeId: segmentoId, ip, metadados: { versao: versao ?? seg.versao_atual, acao: acaoId } });
+  }
+
+  /**
+   * Congela o resultado: leads gravados com CPF só em HMAC + cifrado. Roda no WORKER (job "snapshot");
+   * a API só enfileira. Com `acaoId`, o snapshot nasce ligado à Ação (ele é imutável depois).
+   */
+  async criarSnapshot(
+    s: SessaoAtual,
+    id: string,
+    entrada: { parametros: ValoresParametros; versao?: number },
+    ip: string | null,
+    opcoes: { acaoId?: string | null; progresso?: Progresso } = {},
+  ) {
+    const progresso = opcoes.progresso ?? semProgresso;
+    await progresso(5, 'Lendo a origem e higienizando');
     const r = await this.executar(s, id, entrada.versao, entrada.parametros);
+    await progresso(40, `Gravando ${r.leads.length.toLocaleString('pt-BR')} leads`);
     return this.banco.comTenant(s.tenantId, async (c) => {
       const { rows } = await c.query<{ id: string; criado_em: Date }>(
-        `INSERT INTO segment_snapshots (tenant_id, segment_version_id, parametros, funil, total, truncado, criado_por)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, criado_em`,
-        [s.tenantId, r.versao.id, JSON.stringify(entrada.parametros), JSON.stringify(r.funil), r.leads.length, r.truncado, s.usuarioId],
+        `INSERT INTO segment_snapshots (tenant_id, segment_version_id, acao_id, parametros, funil, total, truncado, criado_por)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, criado_em`,
+        [s.tenantId, r.versao.id, opcoes.acaoId ?? null, JSON.stringify(entrada.parametros), JSON.stringify(r.funil), r.leads.length, r.truncado, s.usuarioId],
       );
       const snap = rows[0]!;
-      await this.gravarLeads(c, s.tenantId, snap.id, r.leads);
+      await this.gravarLeads(c, s.tenantId, snap.id, r.leads, (feitos) => progresso(40 + Math.floor((feitos / Math.max(1, r.leads.length)) * 55), 'Gravando os leads'));
+      if (opcoes.acaoId) await c.query('UPDATE acoes SET snapshot_id = $2, atualizado_em = now() WHERE id = $1', [opcoes.acaoId, snap.id]);
       await auditar(c, {
         tenantId: s.tenantId,
         usuarioId: s.usuarioId,
@@ -424,15 +449,16 @@ export class DadosService {
         entidade: 'segment_snapshot',
         entidadeId: snap.id,
         ip,
-        metadados: { segmento: id, versao: r.versao.numero, total: r.leads.length, truncado: r.truncado },
+        metadados: { segmento: id, versao: r.versao.numero, total: r.leads.length, truncado: r.truncado, acao: opcoes.acaoId ?? null },
       });
       return { id: snap.id, criadoEm: snap.criado_em.toISOString(), versao: r.versao.numero, total: r.leads.length, truncado: r.truncado, funil: r.funil };
     });
   }
 
-  private async gravarLeads(c: pg.PoolClient, tenantId: string, snapshotId: string, leads: LeadCanonico[]) {
+  private async gravarLeads(c: pg.PoolClient, tenantId: string, snapshotId: string, leads: LeadCanonico[], aoGravar?: (feitos: number) => Promise<void>) {
     const LOTE = 1000;
     for (let i = 0; i < leads.length; i += LOTE) {
+      if (aoGravar && i > 0 && i % (LOTE * 10) === 0) await aoGravar(i);
       const lote = leads.slice(i, i + LOTE);
       await c.query(
         `INSERT INTO snapshot_leads (snapshot_id, tenant_id, ordem, cpf_cnpj_hash, cpf_cnpj_cifrado, lead)

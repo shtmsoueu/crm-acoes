@@ -6,6 +6,7 @@ import { validarSql } from '@crm/sql-guard';
 import { z } from 'zod';
 import { ErroApi, HttpStatus, Ip, Requer, Sessao, ValidacaoZod, type SessaoAtual } from '../comum/http.js';
 import { TAMANHO_MAXIMO_ARQUIVO } from './conectores/arquivo.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { DadosService } from './dados.service.js';
 
 export const AtualizarConexao = ConexaoBdEntrada.extend({ senha: z.string().max(512).optional() });
@@ -20,7 +21,10 @@ const uuid = new ParseUUIDPipe();
 
 @Controller('v1')
 export class DadosController {
-  constructor(@Inject(DadosService) private readonly dados: DadosService) {}
+  constructor(
+    @Inject(DadosService) private readonly dados: DadosService,
+    @Inject(JobsService) private readonly jobs: JobsService,
+  ) {}
 
   // ---- Conexões ----------------------------------------------------------
 
@@ -115,11 +119,14 @@ export class DadosController {
     return this.dados.previa(s, id, d, ip);
   }
 
+  /** O snapshot roda no worker: devolve o job (202) e a tela acompanha o progresso em GET /v1/jobs/:id. */
   @Post('segmentos/:id/snapshots')
   @Requer('criar_acao')
-  @HttpCode(201)
+  @HttpCode(202)
   snapshot(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(ExecutarSegmento)) d: z.infer<typeof ExecutarSegmento>, @Ip() ip: string | null) {
-    return this.dados.criarSnapshot(s, id, d, ip);
+    return this.jobs.enfileirar(s, 'snapshot', { segmentoId: id, parametros: d.parametros, versao: d.versao }, { segmentoId: id }, (c) =>
+      this.dados.validarPedidoSnapshot(c, s, id, d.versao, null, ip),
+    );
   }
 
   @Get('segmentos/:id/snapshots')

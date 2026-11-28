@@ -12,6 +12,10 @@ import { EnviadorEmailMemoria, LimitadorMemoria, type LimitesDoPlano, type Limit
 import { EMAIL, LIMITADOR, LIMITES_PLANO, SENHA_VAZADA } from '../src/comum/infra.module.js';
 import { configurarApp } from '../src/configurar.js';
 import { ListaLocalSenhas } from '../src/seguranca/senhas.js';
+import { criarExecutorJobs, type ExecutorJobs } from '../src/jobs/index.js';
+import type { DespachoJobs } from '../src/jobs/despacho.js';
+import { DESPACHO_JOBS } from '../src/jobs/jobs.service.js';
+import type { JobPublico } from '@crm/contracts';
 
 export const CSRF = { 'x-crm-requisicao': '1' };
 export const SENHA = 'Senha-Ficticia-Forte-2026';
@@ -22,19 +26,42 @@ export interface Contexto {
   caixa: EnviadorEmailMemoria;
   admin: pg.Client;
   auth: AuthService;
+  /** Executor de jobs ligado ao banco de teste (faz o papel do worker). */
+  executor: ExecutorJobs;
   fechar: () => Promise<void>;
+}
+
+/**
+ * Nos testes, o "worker" roda no mesmo processo: o despacho chama o executor em segundo plano,
+ * exatamente como o worker faria ao receber o id pelo BullMQ. A tela (e o teste) acompanha por GET /v1/jobs/:id.
+ */
+class DespachoInline implements DespachoJobs {
+  readonly descricao = 'inline (testes)';
+  readonly emCurso = new Set<Promise<unknown>>();
+  constructor(private readonly executor: ExecutorJobs) {}
+  async enviar(id: string): Promise<void> {
+    const p = this.executor.executarPorId(id).finally(() => this.emCurso.delete(p));
+    this.emCurso.add(p);
+  }
+  async fechar(): Promise<void> {
+    await Promise.allSettled([...this.emCurso]);
+  }
 }
 
 export async function criarApp(opcoes: { limites?: Partial<LimitesDoPlano> } = {}): Promise<Contexto> {
   process.env.DATABASE_URL = inject('urlApp');
   const caixa = new EnviadorEmailMemoria();
+  const jobs = criarExecutorJobs({ ...process.env, DATABASE_URL: inject('urlApp') });
+  const despacho = new DespachoInline(jobs.executor);
   let construtor = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(EMAIL)
     .useValue(caixa)
     .overrideProvider(LIMITADOR)
     .useValue(new LimitadorMemoria())
     .overrideProvider(SENHA_VAZADA)
-    .useValue(new ListaLocalSenhas());
+    .useValue(new ListaLocalSenhas())
+    .overrideProvider(DESPACHO_JOBS)
+    .useValue(despacho);
   if (opcoes.limites) {
     const limites: LimitesPlanoProvider = {
       obter: async () => ({
@@ -64,8 +91,11 @@ export async function criarApp(opcoes: { limites?: Partial<LimitesDoPlano> } = {
     caixa,
     admin,
     auth: app.get(AuthService),
+    executor: jobs.executor,
     fechar: async () => {
+      await despacho.fechar();
       await app.close();
+      await jobs.fechar();
       await admin.end();
     },
   };
@@ -145,4 +175,16 @@ export async function novoUsuario(ctx: Contexto, owner: Conta, papel: Papel): Pr
   await ctx.http().post('/v1/auth/redefinir-senha').set(CSRF).set('X-Forwarded-For', ip).send({ token: tokenDoEmail(ctx.caixa, email), novaSenha: SENHA }).expect(200);
   const login = await ctx.http().post('/v1/auth/login').set(CSRF).set('X-Forwarded-For', ip).send({ email, senha: SENHA }).expect(200);
   return { tenantId: owner.tenantId, email, cookie: cabecalhoCookie(login), usuarioId: r.body.id };
+}
+
+/** Acompanha o job pela API (como a tela) até concluir ou falhar. */
+export async function esperarJob(ctx: Contexto, cookie: string, jobId: string, limiteMs = 600_000): Promise<JobPublico> {
+  const fim = Date.now() + limiteMs;
+  for (;;) {
+    const r = await ctx.http().get(`/v1/jobs/${jobId}`).set('Cookie', cookie).expect(200);
+    const job = r.body as JobPublico;
+    if (job.status === 'concluido' || job.status === 'falhou') return job;
+    if (Date.now() > fim) throw new Error(`job ${jobId} não terminou em ${limiteMs} ms (status ${job.status}, ${job.progresso}%)`);
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
 }

@@ -5,7 +5,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { ConectorPostgres } from '../src/dados/conectores/postgres.js';
 import { Cifra } from '../src/seguranca/cifra.js';
-import { criarApp, CSRF, novaEmpresa, type Conta, type Contexto } from './ajuda.js';
+import { criarApp, CSRF, esperarJob, novaEmpresa, type Conta, type Contexto } from './ajuda.js';
 
 // Objetos de CLUSTER (banco e papel valem para o servidor todo): prefixo crm_teste_ e removidos no afterAll.
 const BANCO_CLIENTE = 'crm_teste_carteira_ficticia';
@@ -273,7 +273,11 @@ describe('segmentos versionados, prévia e snapshot', () => {
   });
 
   it('snapshot congela o resultado: CPF só como HMAC + cifrado, nunca em claro', async () => {
-    const r = await post(`/v1/segmentos/${segmentoId}/snapshots`, { parametros: { credor: 'Credor Alfa Ficticio' } }).expect(201);
+    const pedido = await post(`/v1/segmentos/${segmentoId}/snapshots`, { parametros: { credor: 'Credor Alfa Ficticio' } }).expect(202);
+    expect(pedido.body).toMatchObject({ tipo: 'snapshot', status: expect.stringMatching(/pendente|executando|concluido/) });
+    const job = await esperarJob(ctx, conta.cookie, pedido.body.id);
+    expect(job).toMatchObject({ status: 'concluido', progresso: 100, erro: null });
+    const r = { body: job.resultado as { id: string; versao: number; total: number; funil: Funil } };
     const snapId = r.body.id;
     expect(r.body.versao).toBe(2);
     conferirFunil(r.body.funil);
@@ -428,7 +432,8 @@ describe('CPF nunca completo em log (regra 9)', () => {
     const capturado: string[] = [];
     const espioes = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void capturado.push(a.map(String).join(' '))));
     await post(`/v1/segmentos/${segmentoId}/previa`, { parametros: { credor: 'Credor Alfa Ficticio' } }).expect(200);
-    await post(`/v1/segmentos/${segmentoId}/snapshots`, { parametros: { credor: 'Credor Alfa Ficticio' } }).expect(201);
+    const pedido = await post(`/v1/segmentos/${segmentoId}/snapshots`, { parametros: { credor: 'Credor Alfa Ficticio' } }).expect(202);
+    expect((await esperarJob(ctx, conta.cookie, pedido.body.id)).status).toBe('concluido');
     await post('/v1/sql/validar', { sql: `SELEC '${cpf(5)}' FRM t`, dialeto: 'postgresql' }).expect(200);
     espioes.forEach((e) => e.mockRestore());
     semCpfCompleto(capturado.join('\n'));

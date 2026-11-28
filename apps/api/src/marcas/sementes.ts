@@ -23,6 +23,17 @@ const NOMES: Record<string, string> = {
   atacadao: 'Cartão Atacadão',
 };
 
+/**
+ * DF-07: janela de disparo conhecida (exemplo do ROD para a ARC4: seg–sex 8h–20h, sáb 8h–14h).
+ * Nasce "a confirmar" como o resto do kit; os demais credores ficam sem janela até o kit oficial.
+ */
+const JANELAS: Record<string, BrandKitDados['janelaDisparo']> = {
+  arc4: [
+    { dias: [1, 2, 3, 4, 5], inicio: '08:00', fim: '20:00' },
+    { dias: [6], inicio: '08:00', fim: '14:00' },
+  ],
+};
+
 /** DF-04: regras verbais conhecidas por credor (M2/M3). Os demais ficam vazios até o kit oficial. */
 const REGRAS: Record<string, RegraVerbal[]> = {
   serasa: [
@@ -63,6 +74,7 @@ export function sementesCredor(): Semente[] {
           diretrizFotografia: null,
           regraLogo: valores['regra-logo'] ?? null,
           raioBloco: 24,
+          janelaDisparo: JANELAS[chave] ?? [],
           statusMarca: pendente ? 'pendente' : 'a_confirmar',
           observacao: pendente ? 'Q1: credor direto ou banco de origem da ARC4? Até a decisão, sem logo.' : 'Valores das fichas M2. A confirmar com o kit oficial (Q2).',
         },

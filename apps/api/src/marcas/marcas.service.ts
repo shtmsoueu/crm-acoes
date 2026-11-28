@@ -47,6 +47,7 @@ interface LinhaKit {
   raio_bloco: 16 | 24 | 32;
   status_marca: BrandKitDados['statusMarca'];
   observacao: string | null;
+  janela_disparo: BrandKitDados['janelaDisparo'];
   arquivado: boolean;
   criado_em: Date;
   atualizado_em: Date;
@@ -88,7 +89,7 @@ interface LinhaCanal {
 }
 
 const COLUNAS_KIT = `id, tipo, semente, nome, cores, fonte, assinatura_posicao, tom_voz, palavras_proibidas, assinatura_padrao,
-  dominios_permitidos, diretriz_fotografia, regra_logo, raio_bloco, status_marca, observacao, arquivado, criado_em, atualizado_em`;
+  dominios_permitidos, diretriz_fotografia, regra_logo, raio_bloco, status_marca, observacao, janela_disparo, arquivado, criado_em, atualizado_em`;
 
 const vigenciaAut = (a: LinhaAutorizacao) => ({ vigenciaInicio: data(a.vigencia_inicio)!, vigenciaFim: data(a.vigencia_fim)!, revogadaEm: iso(a.revogada_em) });
 
@@ -109,6 +110,7 @@ const publicaKit = (k: LinhaKit) => ({
   raioBloco: k.raio_bloco,
   statusMarca: k.status_marca,
   observacao: k.observacao,
+  janelaDisparo: k.janela_disparo,
   arquivado: k.arquivado,
   criadoEm: k.criado_em.toISOString(),
   atualizadoEm: k.atualizado_em.toISOString(),
@@ -158,9 +160,9 @@ export class MarcasService {
     for (const sm of sementes) {
       const d = sm.dados;
       const r = await c.query<{ id: string }>(
-        `INSERT INTO brand_kits (tenant_id, tipo, semente, nome, cores, fonte, assinatura_posicao, regra_logo, raio_bloco, status_marca, observacao)
-         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING RETURNING id`,
-        [d.tipo, sm.semente, d.nome, JSON.stringify(d.cores ?? {}), d.fonte ?? null, d.assinaturaPosicao ?? null, d.regraLogo ?? null, d.raioBloco ?? 24, d.statusMarca, d.observacao ?? null],
+        `INSERT INTO brand_kits (tenant_id, tipo, semente, nome, cores, fonte, assinatura_posicao, regra_logo, raio_bloco, status_marca, observacao, janela_disparo)
+         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING RETURNING id`,
+        [d.tipo, sm.semente, d.nome, JSON.stringify(d.cores ?? {}), d.fonte ?? null, d.assinaturaPosicao ?? null, d.regraLogo ?? null, d.raioBloco ?? 24, d.statusMarca, d.observacao ?? null, JSON.stringify(d.janelaDisparo ?? [])],
       );
       const id = r.rows[0]?.id;
       if (!id) continue;
@@ -264,6 +266,7 @@ export class MarcasService {
       d.raioBloco,
       d.statusMarca,
       d.observacao,
+      JSON.stringify(d.janelaDisparo),
     ];
   }
 
@@ -280,8 +283,8 @@ export class MarcasService {
         await this.garantirSementes(c, s);
         const r = await c.query<{ id: string }>(
           `INSERT INTO brand_kits (tenant_id, tipo, nome, cores, fonte, assinatura_posicao, tom_voz, palavras_proibidas, assinatura_padrao, dominios_permitidos,
-             diretriz_fotografia, regra_logo, raio_bloco, status_marca, observacao, criado_por)
-           VALUES (app_tenant_id(), $14, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $15) RETURNING id`,
+             diretriz_fotografia, regra_logo, raio_bloco, status_marca, observacao, janela_disparo, criado_por)
+           VALUES (app_tenant_id(), $15, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $16) RETURNING id`,
           [...this.paramsKit(d), d.tipo, s.usuarioId],
         );
         const novo = r.rows[0]!.id;
@@ -300,8 +303,8 @@ export class MarcasService {
         if (d.tipo !== k.tipo) throw new ErroApi(HttpStatus.BAD_REQUEST, 'tipo_imutavel', 'O tipo do Brand Kit (Tenant/Credor) não muda depois de criado.');
         await c.query(
           `UPDATE brand_kits SET nome = $1, cores = $2, fonte = $3, assinatura_posicao = $4, tom_voz = $5, palavras_proibidas = $6, assinatura_padrao = $7,
-             dominios_permitidos = $8, diretriz_fotografia = $9, regra_logo = $10, raio_bloco = $11, status_marca = $12, observacao = $13, atualizado_em = now()
-           WHERE id = $14`,
+             dominios_permitidos = $8, diretriz_fotografia = $9, regra_logo = $10, raio_bloco = $11, status_marca = $12, observacao = $13, janela_disparo = $14, atualizado_em = now()
+           WHERE id = $15`,
           [...this.paramsKit(d), id],
         );
         await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'marca.alterada', entidade: 'brand_kit', entidadeId: id, ip, metadados: { nome: d.nome } });
