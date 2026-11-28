@@ -193,7 +193,8 @@ describe('recuperação de senha (não revela se o e-mail existe)', () => {
     const token = tokenDoEmail(ctx.caixa, conta.email);
     const exp = (await ctx.admin.query("SELECT extract(epoch FROM expira_em - criado_em)::float AS validade FROM auth_tokens WHERE tipo = 'redefinir_senha' AND usado_em IS NULL AND user_id = $1", [conta.usuarioId])).rows[0];
     expect(exp.validade).toBeGreaterThan(29 * 60);
-    expect(exp.validade).toBeLessThanOrEqual(30 * 60);
+    // expira_em vem do relógio do Node e criado_em do now() da transação: tolera frações de segundo.
+    expect(exp.validade).toBeLessThanOrEqual(30 * 60 + 1);
     const nova = 'Outra-Senha-Ficticia-99';
     await ctx.http().post('/v1/auth/redefinir-senha').set(CSRF).send({ token, novaSenha: nova }).expect(200);
     await ctx.http().post('/v1/auth/redefinir-senha').set(CSRF).send({ token, novaSenha: 'Mais-Uma-Senha-Ficticia' }).expect(400);
