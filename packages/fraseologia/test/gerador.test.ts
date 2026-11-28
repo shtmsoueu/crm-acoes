@@ -113,6 +113,16 @@ describe('gerarVariacoes (doc 04 §5)', () => {
     expect(r.variacoes.map((v) => v.validacao.status)).toEqual(['OK', 'OK', 'ACIMA DO LIMITE']);
   });
 
+  it('exemplo aprovado com cara de dado de lead não vai ao LLM e não trava a geração (regra 3)', async () => {
+    const gerar = vi.fn().mockResolvedValue(resposta(BOAS));
+    const contexto = { ...CTX, exemplos: [...CTX.exemplos, 'Ana, CPF 123.456.789-09: acesse {link}. SAIR'] };
+    const r = await gerarVariacoes({ provedor: { nome: 'teste', gerar }, contexto, validar });
+    expect(r.variacoes).toHaveLength(3);
+    const pedido = gerar.mock.calls[0]![0] as PedidoLlm;
+    expect(pedido.usuario).toContain(CTX.exemplos[0]);
+    expect(pedido.usuario).not.toContain('123.456.789-09');
+  });
+
   it('JSON inválido conta como tentativa e gera feedback, sem derrubar a geração', async () => {
     const gerar = vi
       .fn()
@@ -139,7 +149,7 @@ describe('gerarVariacoes (doc 04 §5)', () => {
 
   it('recusa montar pedido com dado de lead', async () => {
     const gerar = vi.fn();
-    await expect(gerarVariacoes({ provedor: { nome: 'teste', gerar }, contexto: { ...CTX, exemplos: ['Ana, CPF 123.456.789-09'] }, validar })).rejects.toThrow(/dado de lead/i);
+    await expect(gerarVariacoes({ provedor: { nome: 'teste', gerar }, contexto: { ...CTX, regrasVerbais: [{ tipo: 'usar', termo: 'cliente', orientacao: 'Ana, CPF 123.456.789-09' }] }, validar })).rejects.toThrow(/dado de lead/i);
     expect(gerar).not.toHaveBeenCalled();
   });
 

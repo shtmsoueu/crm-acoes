@@ -72,6 +72,11 @@ const PADROES_LEAD: [string, RegExp][] = [
   ['telefone', /\(?\b\d{2}\)?\s?9\d{4}-?\d{4}\b/],
 ];
 
+/** true se o texto tem algo com cara de dado de lead (CPF/CNPJ, e-mail, telefone). */
+export function contemDadoDeLead(texto: string): boolean {
+  return PADROES_LEAD.some(([, padrao]) => padrao.test(texto));
+}
+
 /** Regra inegociável 3: barra o pedido ao LLM se aparecer algo com cara de dado de lead. */
 export function garantirSemDadosDeLead(texto: string): void {
   for (const [nome, padrao] of PADROES_LEAD) {

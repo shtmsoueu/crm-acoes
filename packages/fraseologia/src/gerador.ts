@@ -1,7 +1,7 @@
 import { SIGLA_FASE, type Fase } from '@crm/contracts';
 import { transliterarPtBr } from '@crm/sms-counter';
 import { SaidaLlm, type LlmProvider, type UsoLlm } from './llm';
-import { garantirSemDadosDeLead, montarPrompt, type ContextoGeracao } from './prompt';
+import { contemDadoDeLead, garantirSemDadosDeLead, montarPrompt, type ContextoGeracao } from './prompt';
 import type { ResultadoValidacao } from './validador';
 
 export interface VariacaoGerada {
@@ -54,7 +54,8 @@ export async function gerarVariacoes(opcoes: {
 
   while (tentativas < maxTentativas) {
     tentativas++;
-    const ctx = { ...contexto, feedback };
+    // Exemplo aprovado com algo parecido com dado de lead não vai ao LLM (e não trava a geração).
+    const ctx = { ...contexto, exemplos: contexto.exemplos.filter((e) => !contemDadoDeLead(e)), feedback };
     const { sistema, usuario } = montarPrompt(ctx);
     garantirSemDadosDeLead(sistema + '\n' + usuario);
     const resposta = await provedor.gerar({ sistema, usuario, contexto: ctx, esquema: SaidaLlm });
