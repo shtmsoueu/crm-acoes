@@ -177,7 +177,10 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
     const texto = '{primeiro_nome}, divida {banco_origem} com a Loja Exemplo. Acesse {link} ate {data_limite}. SAIR p/ cancelar';
     expect((await post('/v1/fraseologias/validar', { brandKitId: kitId, fase: 'atraso', texto }).expect(200)).body.validacao.status).toBe('OK');
     await put('/v1/bancos-origem', { itens: [{ codigo: 'BX', nome: 'Banco Ficticio de Nome Muito Comprido Cooperativo do Brasil', exibirNome: true }] }).expect(200);
-    expect((await post('/v1/fraseologias/validar', { brandKitId: kitId, fase: 'atraso', texto }).expect(200)).body.validacao.status).toBe('ACIMA DO LIMITE');
+    const longo = (await post('/v1/fraseologias/validar', { brandKitId: kitId, fase: 'atraso', texto }).expect(200)).body;
+    expect(longo.validacao.status).toBe('ACIMA DO LIMITE');
+    // o simulador recebe o mesmo pior caso que o validador usou
+    expect(longo.valoresPiorCaso).toEqual({ banco_origem: 'Banco Ficticio de Nome Muito Comprido Cooperativo do Brasil' });
     await put('/v1/bancos-origem', { itens: [] }).expect(200);
   });
 

@@ -13,7 +13,7 @@ import { api } from '@/lib/api';
 import { dataHora } from '@/lib/rotulos';
 import { classeFase, classeStatusFraseologia, classeValidacao, rotuloValidacao, type Fraseologia } from '@/lib/marcas';
 
-type Detalhe = Fraseologia & { versoes: Fraseologia[] };
+type Detalhe = Fraseologia & { versoes: Fraseologia[]; valoresPiorCaso: Record<string, string> | null };
 
 function Acoes({ f, aoAtualizar }: { f: Detalhe; aoAtualizar: (d: Detalhe) => void }) {
   const podeEscrever = usePode('criar_acao');
@@ -176,7 +176,7 @@ export default function PaginaFraseologia({ params }: { params: Promise<{ id: st
               </section>
             </div>
             <aside className="lg:sticky lg:top-20">
-              <Celular texto={f.texto} remetente={f.brandKitNome} />
+              <Celular texto={f.texto} remetente={f.brandKitNome} valores={f.valoresPiorCaso ?? undefined} />
             </aside>
           </div>
         </>

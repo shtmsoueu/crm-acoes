@@ -109,9 +109,7 @@ export class FraseologiaService {
       if (!r.rows[0]) throw new ErroApi(HttpStatus.NOT_FOUND, 'nao_encontrado', 'Segmento não encontrado.');
       variaveisDisponiveis = variaveisDoMapeamento(r.rows[0].mapeamento);
     }
-    // P38: o pior caso de {banco_origem} é o maior nome exibível do mapeamento do tenant.
-    const bancos = (await c.query<MapeamentoBancoOrigem>('SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem')).rows;
-    const maiorBanco = maiorNomeBancoOrigem(bancos);
+    const valoresPiorCaso = await this.valoresPiorCaso(c);
     const validacao: ContextoValidacao = {
       fase,
       remetentes: [kit.kit.nome, ...(kit.nomeAssessoria ? [kit.nomeAssessoria] : [])],
@@ -119,9 +117,16 @@ export class FraseologiaService {
       palavrasProibidas: [...kit.kit.palavrasProibidas, ...kit.regras.filter((r) => r.tipo === 'evitar').map((r) => r.termo)],
       ofertasVigentes: kit.ofertasVigentes.map((o) => ({ tipo: o.tipo, valor: o.valor })),
       variaveisDisponiveis,
-      valoresPiorCaso: maiorBanco ? { banco_origem: maiorBanco } : undefined,
+      valoresPiorCaso,
     };
     return { kit, validacao, variaveis: variaveisDisponiveis ?? ['primeiro_nome', 'cpf_final', 'valor_proposta', 'valor_divida', 'data_limite', 'link', 'whatsapp'] };
+  }
+
+  /** P38: o pior caso de {banco_origem} é o maior nome exibível do mapeamento do tenant. Vai também para o simulador. */
+  private async valoresPiorCaso(c: pg.PoolClient): Promise<Record<string, string> | undefined> {
+    const bancos = (await c.query<MapeamentoBancoOrigem>('SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem')).rows;
+    const maior = maiorNomeBancoOrigem(bancos);
+    return maior ? { banco_origem: maior } : undefined;
   }
 
   private async codigosExistentes(c: pg.PoolClient): Promise<string[]> {
@@ -132,7 +137,7 @@ export class FraseologiaService {
     return this.banco.comTenant(s.tenantId, async (c) => {
       const ctx = await this.contexto(c, s, d.brandKitId, d.fase, d.segmentoId);
       const texto = transliterarPtBr(d.texto);
-      return { texto, validacao: validarFraseologia(texto, ctx.validacao) };
+      return { texto, validacao: validarFraseologia(texto, ctx.validacao), valoresPiorCaso: ctx.validacao.valoresPiorCaso ?? null };
     });
   }
 
@@ -198,6 +203,7 @@ export class FraseologiaService {
       tentativas: resultado.tentativas,
       falhas: resultado.falhas,
       variaveis: ctx.variaveis,
+      valoresPiorCaso: ctx.validacao.valoresPiorCaso ?? null,
       variacoes: resultado.variacoes.map((v, i) => ({ ...v, codigoSugerido: sugerirCodigo(d.fase, preparo.codigos, i + 1) })),
     };
   }
@@ -263,7 +269,7 @@ export class FraseologiaService {
     return this.banco.comTenant(s.tenantId, async (c) => {
       const f = await this.linha(c, id);
       const versoes = (await c.query<LinhaFraseologia>(`${SELECT} WHERE f.familia_id = $1 ORDER BY f.versao DESC`, [f.familia_id])).rows;
-      return { ...publica(f), versoes: versoes.map(publica) };
+      return { ...publica(f), versoes: versoes.map(publica), valoresPiorCaso: (await this.valoresPiorCaso(c)) ?? null };
     });
   }
 

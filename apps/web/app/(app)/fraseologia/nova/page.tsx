@@ -25,17 +25,26 @@ interface RespostaGeracao {
   tentativas: number;
   falhas: string[];
   variaveis: string[];
+  valoresPiorCaso: Record<string, string> | null;
   variacoes: { texto: string; validacao: Validacao; codigoSugerido: string }[];
 }
 
 /** Revalida no servidor (regras do kit, ofertas vigentes, pior caso do tenant) 400 ms depois da última tecla. */
-function useValidacaoServidor(texto: string, contexto: { brandKitId: string; fase: Fase; segmentoId: string | null }, inicial: Validacao | null) {
+function useValidacaoServidor(
+  texto: string,
+  contexto: { brandKitId: string; fase: Fase; segmentoId: string | null },
+  inicial: Validacao | null,
+  aoValores: (v: Record<string, string> | null) => void,
+) {
   const [v, setV] = useState<Validacao | null>(inicial);
   useEffect(() => {
     if (!texto.trim() || !contexto.brandKitId) return setV(null);
     const t = setTimeout(() => {
-      api<{ validacao: Validacao }>('/fraseologias/validar', { corpo: { ...contexto, texto } })
-        .then((r) => setV(r.validacao))
+      api<{ validacao: Validacao; valoresPiorCaso: Record<string, string> | null }>('/fraseologias/validar', { corpo: { ...contexto, texto } })
+        .then((r) => {
+          setV(r.validacao);
+          aoValores(r.valoresPiorCaso);
+        })
         .catch(() => setV(null));
     }, 400);
     return () => clearTimeout(t);
@@ -51,6 +60,7 @@ function CartaoVariacao({
   aoMudar,
   aoSelecionar,
   aoSalvar,
+  aoValores,
 }: {
   v: Variacao;
   indice: number;
@@ -59,8 +69,9 @@ function CartaoVariacao({
   aoMudar: (p: Partial<Variacao>) => void;
   aoSelecionar: () => void;
   aoSalvar: (id: string) => void;
+  aoValores: (v: Record<string, string> | null) => void;
 }) {
-  const validacao = useValidacaoServidor(v.texto, contexto, v.validacao);
+  const validacao = useValidacaoServidor(v.texto, contexto, v.validacao, aoValores);
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -135,6 +146,8 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
   const [variacoes, setVariacoes] = useState<Variacao[]>([]);
   const [selecionada, setSelecionada] = useState(0);
   const [info, setInfo] = useState<RespostaGeracao | null>(null);
+  // Mesmo pior caso que o validador do servidor usou (P38), para o celular não contradizer o selo.
+  const [valores, setValores] = useState<Record<string, string> | null>(null);
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
   const kit = ativos.find((k) => k.id === brandKitId);
@@ -146,6 +159,7 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
     try {
       const r = await api<RespostaGeracao>('/fraseologias/gerar', { corpo: { ...contexto, quantidade: 5 } });
       setInfo(r);
+      setValores(r.valoresPiorCaso);
       setVariacoes(r.variacoes.map((x) => ({ texto: x.texto, codigo: x.codigoSugerido, origem: 'ia', validacao: x.validacao })));
       setSelecionada(0);
     } catch (e) {
@@ -228,13 +242,14 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
             aoMudar={(p) => setVariacoes(variacoes.map((x, j) => (j === i ? { ...x, ...p } : x)))}
             aoSelecionar={() => setSelecionada(i)}
             aoSalvar={(id) => setVariacoes(variacoes.map((x, j) => (j === i ? { ...x, salva: id } : x)))}
+            aoValores={setValores}
           />
         ))}
         {variacoes.some((v) => v.salva) && <Sucesso>Rascunho salvo. Envie para revisão na biblioteca.</Sucesso>}
       </div>
 
       <aside className="lg:sticky lg:top-20">
-        <Celular texto={atual?.texto ?? ''} remetente={kit?.nome ?? 'Remetente'} />
+        <Celular texto={atual?.texto ?? ''} remetente={kit?.nome ?? 'Remetente'} valores={valores ?? undefined} />
       </aside>
     </div>
   );
