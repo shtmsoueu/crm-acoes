@@ -4,6 +4,8 @@
 // - em 401, faz UMA renovação compartilhada (refresh rotativo) e repete a chamada uma vez
 // - se a renovação falhar, manda para /entrar guardando a página de volta
 
+import { buscarAguardandoApi, ErroApiIndisponivel, esperaGlobal } from './espera-api';
+
 export const BASE = '/api/v1';
 
 export interface DetalheCampo {
@@ -79,7 +81,8 @@ export async function api<T = unknown>(caminho: string, opcoes: Opcoes = {}): Pr
   };
   let r: Response;
   try {
-    r = await fetch(BASE + caminho, init);
+    // GET espera a API subir por alguns segundos (ver espera-api.ts); os demais métodos vão direto.
+    r = await buscarAguardandoApi(BASE + caminho, init, esperaGlobal);
     if (r.status === 401 && !opcoes.publica) {
       if (await renovar()) r = await fetch(BASE + caminho, init);
       if (r.status === 401) {
@@ -89,6 +92,7 @@ export async function api<T = unknown>(caminho: string, opcoes: Opcoes = {}): Pr
     }
   } catch (e) {
     if (e instanceof ErroHttp) throw e;
+    if (e instanceof ErroApiIndisponivel) throw new ErroHttp(503, 'api_indisponivel', e.message);
     throw new ErroHttp(0, 'rede', 'Sem conexão com o servidor. Verifique sua internet e tente de novo.');
   }
   if (!r.ok) throw await lerErro(r);

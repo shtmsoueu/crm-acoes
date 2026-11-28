@@ -1,12 +1,15 @@
 'use client';
 // Os 5 estados obrigatórios de toda tela (doc 01 §3): carregando, vazio, erro, sucesso e sem permissão.
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ErroHttp } from '@/lib/api';
+import { esperaGlobal } from '@/lib/espera-api';
 
 export function Carregando({ texto = 'Carregando…' }: { texto?: string }) {
+  // Enquanto a API ainda está subindo, o cliente repete as leituras (lib/espera-api.ts) e a tela diz isso.
+  const aguardandoApi = useSyncExternalStore(esperaGlobal.assinar, esperaGlobal.aguardando, () => false);
   return (
     <div className="crm-card" role="status" aria-live="polite">
-      <span className="crm-nota">{texto}</span>
+      <span className="crm-nota">{aguardandoApi ? 'Conectando ao servidor…' : texto}</span>
     </div>
   );
 }
