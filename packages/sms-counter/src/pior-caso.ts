@@ -29,8 +29,11 @@ export interface ResultadoPiorCaso {
   marcadoresSemValor: string[];
 }
 
-export function aplicarPiorCaso(modelo: string, opcoes: { valores?: ValoresPiorCaso } = {}): ResultadoPiorCaso {
-  const valores: ValoresPiorCaso = { ...PIOR_CASO_PADRAO, ...opcoes.valores };
+export function aplicarPiorCaso(
+  modelo: string,
+  opcoes: { valores?: ValoresPiorCaso; semPadrao?: boolean } = {},
+): ResultadoPiorCaso {
+  const valores: ValoresPiorCaso = { ...(opcoes.semPadrao ? {} : PIOR_CASO_PADRAO), ...opcoes.valores };
   const semValor = new Set<string>();
   const texto = modelo.replace(MARCADOR, (bruto, nome: string) => {
     const v = valores[nome];
@@ -71,10 +74,13 @@ const GRAVIDADE: ProblemaSms['status'][] = ['CARACTERE INVÁLIDO', 'MARCADOR SOB
  */
 export function validarSmsDf01(
   modelo: string,
-  opcoes: { maxSegmentos?: number; valores?: ValoresPiorCaso } = {},
+  opcoes: { maxSegmentos?: number; valores?: ValoresPiorCaso; semPadrao?: boolean } = {},
 ): ValidacaoSms {
   const maxSegmentos = opcoes.maxSegmentos ?? 1;
-  const { texto, marcadoresSemValor } = aplicarPiorCaso(modelo, { valores: opcoes.valores });
+  const { texto, marcadoresSemValor } = aplicarPiorCaso(modelo, {
+    valores: opcoes.valores,
+    semPadrao: opcoes.semPadrao,
+  });
   const analise = analisarSms(texto);
   const problemas: ProblemaSms[] = [];
 

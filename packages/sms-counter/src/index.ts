@@ -11,3 +11,9 @@ export {
   type ValidacaoSms,
   type ValoresPiorCaso,
 } from './pior-caso';
+export {
+  converterParaKolmeya,
+  MARCADORES_PARA_KOLMEYA,
+  PIOR_CASO_KOLMEYA,
+  validarSmsKolmeya,
+} from './kolmeya';

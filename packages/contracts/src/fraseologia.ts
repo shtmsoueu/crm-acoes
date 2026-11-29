@@ -16,7 +16,7 @@ export const ROTULO_FASE: Readonly<Record<Fase, string>> = Object.freeze({
   pos_quebra: 'Pós-quebra',
 });
 
-/** Sigla da fase no código do texto (DF-02: SMS-PRE-1). */
+/** Sigla da fase no código do texto (S-ATR-04; códigos antigos: SMS-PRE-1). */
 export const SIGLA_FASE: Readonly<Record<Fase, string>> = Object.freeze({
   antecipacao: 'ANT',
   preventivo: 'PRE',
@@ -37,6 +37,22 @@ export const TOM_FASE: Readonly<Record<Fase, string>> = Object.freeze({
 export const Objetivo = z.enum(['lembrete', 'oferta_desconto', 'quitacao', 'parcelamento', 'reativacao']);
 export type Objetivo = z.infer<typeof Objetivo>;
 
+/**
+ * Objetivos que combinam com cada fase da régua (item 9 das correções 1c). Fora disso o validador avisa
+ * (não bloqueia): ex.: "reativação" em antecipação, ou "lembrete de vencimento" depois do atraso.
+ */
+export const OBJETIVOS_POR_FASE: Readonly<Record<Fase, readonly Objetivo[]>> = Object.freeze({
+  antecipacao: ['lembrete', 'oferta_desconto', 'quitacao'],
+  preventivo: ['lembrete', 'parcelamento', 'quitacao'],
+  atraso: ['oferta_desconto', 'quitacao', 'parcelamento'],
+  ultimo_aviso: ['oferta_desconto', 'quitacao', 'parcelamento'],
+  pos_quebra: ['reativacao', 'parcelamento', 'oferta_desconto'],
+});
+
+export function objetivoCombinaComFase(objetivo: Objetivo, fase: Fase): boolean {
+  return OBJETIVOS_POR_FASE[fase].includes(objetivo);
+}
+
 export const ROTULO_OBJETIVO: Readonly<Record<Objetivo, string>> = Object.freeze({
   lembrete: 'Lembrete de vencimento',
   oferta_desconto: 'Oferta com desconto',
@@ -45,13 +61,13 @@ export const ROTULO_OBJETIVO: Readonly<Record<Objetivo, string>> = Object.freeze
   reativacao: 'Reativação de contato',
 });
 
-/** DF-02: SMS-PRE-1, S01, A01, C01, EML-ULT… Maiúsculas, segmentos separados por hífen. */
+/** DF-02: S-ATR-04, C-PRE-02, AR-ATR-01 (e os antigos SMS-PRE-1, S01…). Maiúsculas, segmentos separados por hífen. */
 export const CodigoModelo = z
   .string()
   .trim()
   .toUpperCase()
   .max(24, 'Código com no máximo 24 caracteres.')
-  .regex(/^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*$/, 'Use letras sem acento, números e hífen (ex.: SMS-PRE-1, S01).')
+  .regex(/^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*$/, 'Use letras sem acento, números e hífen (ex.: S-ATR-04).')
   .refine((c) => c.length >= 2, 'Código com pelo menos 2 caracteres.');
 
 export const StatusFraseologia = z.enum(['rascunho', 'em_revisao', 'aprovada', 'reprovada']);
@@ -81,6 +97,7 @@ export type GerarFraseologia = z.input<typeof GerarFraseologia>;
 export const ValidarFraseologia = z.object({
   brandKitId: z.uuid(),
   fase: Fase,
+  objetivo: Objetivo.nullish().transform((v) => v ?? null),
   texto: z.string().max(1000),
   segmentoId: z.uuid().nullish().transform((v) => v ?? null),
 });

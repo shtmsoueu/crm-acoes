@@ -40,6 +40,8 @@ export const ConexaoPublica = z.object({
   ultimoTesteEm: z.string().nullable(),
   colunas: z.array(z.string()).nullable(),
   linhas: z.number().int().nullable(),
+  /** Item 13: o último mapeamento salvo para esta fonte (modelo para o próximo segmento). */
+  modeloMapeamento: z.unknown().nullable().optional(),
   criadoEm: z.string(),
 });
 export type ConexaoPublica = z.infer<typeof ConexaoPublica>;

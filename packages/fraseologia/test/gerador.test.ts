@@ -11,6 +11,8 @@ import {
   type LlmProvider,
   type PedidoLlm,
 } from '../src/index';
+import { ABERTURA_FASE } from '../src/fake';
+import { OBJETIVOS_POR_FASE, TOM_FASE } from '@crm/contracts';
 
 const CTX: ContextoGeracao = {
   credor: 'Loja Exemplo',
@@ -181,6 +183,24 @@ describe('LlmFake', () => {
     expect(r.variacoes.filter((v) => v.validacao.status === 'OK' && v.validacao.alertas.length === 0).length).toBeGreaterThanOrEqual(3);
   });
 
+  it.each(['antecipacao', 'preventivo', 'atraso', 'ultimo_aviso', 'pos_quebra'] as const)(
+    '%s: segue o tom da fase e cabe em 160 nos objetivos que combinam com ela',
+    async (fase) => {
+      for (const objetivo of OBJETIVOS_POR_FASE[fase]) {
+        const credor = 'Cartao Atacadao';
+        const r = await gerarVariacoes({
+          provedor: new LlmFake(),
+          contexto: { ...CTX, credor, fase, objetivo },
+          validar: (t) => validarFraseologia(t, { ...VAL, fase, remetentes: [credor], objetivo }),
+        });
+        const ok = r.variacoes.filter((v) => v.validacao.status === 'OK' && v.validacao.alertas.length === 0);
+        expect(ok.length, `${fase}/${objetivo}`).toBeGreaterThanOrEqual(3);
+        expect(r.variacoes[0]!.intencao).toContain(TOM_FASE[fase]);
+        if (ABERTURA_FASE[fase]) expect(ok.every((v) => v.texto.startsWith(ABERTURA_FASE[fase]))).toBe(true);
+      }
+    },
+  );
+
   it('não cita desconto sem oferta vigente', async () => {
     const semOferta = { ...CTX, ofertasVigentes: [] };
     const r = await gerarVariacoes({ provedor: new LlmFake(), contexto: semOferta, validar: (t) => validarFraseologia(t, { ...VAL, ofertasVigentes: [] }) });
@@ -189,13 +209,23 @@ describe('LlmFake', () => {
 });
 
 describe('sugerirCodigo (DF-02)', () => {
-  it('SMS-<sigla da fase>-<n>, o menor livre', () => {
-    expect(sugerirCodigo('preventivo', [])).toBe('SMS-PRE-1');
-    expect(sugerirCodigo('preventivo', ['SMS-PRE-1', 'SMS-PRE-3'])).toBe('SMS-PRE-2');
-    expect(sugerirCodigo('ultimo_aviso', ['SMS-PRE-1'])).toBe('SMS-ULT-1');
+  it('com prefixo da carteira: <prefixo>-<sigla da fase>-<nn>, o menor livre', () => {
+    expect(sugerirCodigo('S', 'atraso', [])).toBe('S-ATR-01');
+    expect(sugerirCodigo('C', 'preventivo', ['C-PRE-01', 'C-PRE-03'])).toBe('C-PRE-02');
+    expect(sugerirCodigo('AR', 'atraso', ['S-ATR-01'])).toBe('AR-ATR-01');
+  });
+
+  it('os códigos antigos continuam ocupando o número', () => {
+    expect(sugerirCodigo('S', 'atraso', ['S-ATR-01', 'SMS-ATR-1'])).toBe('S-ATR-02');
+  });
+
+  it('sem prefixo cadastrado, segue o padrão antigo SMS-<sigla>-<n>', () => {
+    expect(sugerirCodigo(null, 'preventivo', [])).toBe('SMS-PRE-1');
+    expect(sugerirCodigo(null, 'preventivo', ['SMS-PRE-1', 'SMS-PRE-3'])).toBe('SMS-PRE-2');
   });
 
   it('pula os já reservados na mesma geração', () => {
-    expect(sugerirCodigo('atraso', ['SMS-ATR-1'], 2)).toBe('SMS-ATR-3');
+    expect(sugerirCodigo('S', 'atraso', ['S-ATR-01'], 2)).toBe('S-ATR-03');
+    expect(sugerirCodigo(null, 'atraso', ['SMS-ATR-1'], 2)).toBe('SMS-ATR-3');
   });
 });

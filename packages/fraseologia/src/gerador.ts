@@ -90,12 +90,15 @@ export async function gerarVariacoes(opcoes: {
   return { variacoes, tentativas, usos, falhas };
 }
 
-/** DF-02: SMS-<sigla da fase>-<n>. `indice` = 1 para o primeiro livre, 2 para o segundo… */
-export function sugerirCodigo(fase: Fase, existentes: readonly string[], indice = 1): string {
+/**
+ * Cod_Modelo com o prefixo da carteira: S-ATR-04, C-PRE-02, AR-ATR-01. Sem prefixo no Brand Kit, segue o
+ * padrão antigo SMS-ATR-1 (os códigos antigos continuam válidos). `indice` = 1 para o primeiro livre…
+ */
+export function sugerirCodigo(prefixo: string | null, fase: Fase, existentes: readonly string[], indice = 1): string {
   const usados = new Set(existentes.map((c) => c.toUpperCase()));
   let livres = 0;
   for (let n = 1; ; n++) {
-    const codigo = `SMS-${SIGLA_FASE[fase]}-${n}`;
+    const codigo = prefixo ? `${prefixo.toUpperCase()}-${SIGLA_FASE[fase]}-${String(n).padStart(2, '0')}` : `SMS-${SIGLA_FASE[fase]}-${n}`;
     if (usados.has(codigo)) continue;
     if (++livres === indice) return codigo;
   }

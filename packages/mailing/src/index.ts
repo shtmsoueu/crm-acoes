@@ -175,19 +175,39 @@ export function linhaCsv(
   return `${celulas.join(delimitador)}\r\n`;
 }
 
-/** {credor}_{acao}_{data}_{parte} → nome seguro (sem acento, sem barra, sem espaço). */
+/**
+ * {codacao}_{carteira}_{fase}_{codmodelo}_{data}_{seq} (ou {credor}_{acao}_{data}_{parte}) → nome seguro: sem
+ * acento, sem barra, sem espaço. O "_" dentro de um VALOR vira "-", para o nome continuar separável por "_"
+ * na volta (o Kolmeya devolve o nome do arquivo como nome do job). {parte} é sinônimo de {seq}.
+ */
 export function nomeArquivo(
   modelo: string,
   variaveis: Readonly<Record<string, string>>,
   extensao: string,
+  opcoes: { maiusculas?: boolean } = {},
 ): string {
   const limpo = (s: string) =>
     transliterarPtBr(s)
       .replace(/[^A-Za-z0-9._-]+/g, '-')
       .replace(/-+/g, '-')
       .replace(/^-|-$/g, '');
-  const base = modelo.replace(/\{([a-z]+)\}/g, (_m, nome: string) => limpo(variaveis[nome] ?? ''));
-  return `${limpo(base).slice(0, 150) || 'mailing'}.${extensao}`;
+  const valor = (nome: string) =>
+    limpo((variaveis[nome] ?? (nome === 'parte' ? variaveis.seq : nome === 'seq' ? variaveis.parte : '') ?? '').replace(/_/g, '-'));
+  const base = limpo(modelo.replace(/\{([a-z]+)\}/g, (_m, nome: string) => valor(nome))).slice(0, 150) || 'mailing';
+  return `${opcoes.maiusculas ? base.toUpperCase() : base}.${extensao}`;
+}
+
+/** Cabeçalhos limpos e únicos: vazio vira coluna_N; repetido ganha _2, _3… (o "produto" duplicado do Kolmeya). */
+export function normalizarCabecalhosRetorno(brutos: readonly unknown[]): string[] {
+  const vistos = new Map<string, number>();
+  return brutos.map((b, i) => {
+    let nome = String(b ?? '').replace(/\s+/g, ' ').trim() || `coluna_${i + 1}`;
+    const chave = nome.toLowerCase();
+    const n = (vistos.get(chave) ?? 0) + 1;
+    vistos.set(chave, n);
+    if (n > 1) nome = `${nome}_${n}`;
+    return nome;
+  });
 }
 
 export function codificar(texto: string, codificacao: 'utf8' | 'latin1'): Buffer {
@@ -234,3 +254,5 @@ export function normalizarEvento(
   if (s === 'resposta' || s === 'respondeu') return 'resposta';
   return null;
 }
+
+export * from './kolmeya';
