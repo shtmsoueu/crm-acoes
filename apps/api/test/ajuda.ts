@@ -8,7 +8,12 @@ import request from 'supertest';
 import { inject } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { AuthService } from '../src/auth/auth.service.js';
-import { EnviadorEmailMemoria, LimitadorMemoria, type LimitesDoPlano, type LimitesPlanoProvider } from '../src/comum/infra.js';
+import {
+  EnviadorEmailMemoria,
+  LimitadorMemoria,
+  type LimitesDoPlano,
+  type LimitesPlanoProvider,
+} from '../src/comum/infra.js';
 import { EMAIL, LIMITADOR, LIMITES_PLANO, SENHA_VAZADA } from '../src/comum/infra.module.js';
 import { configurarApp } from '../src/configurar.js';
 import { ListaLocalSenhas } from '../src/seguranca/senhas.js';
@@ -111,7 +116,10 @@ export function ipFicticio(): string {
 /** CNPJ fictício gerado pelo algoritmo, único por chamada. */
 export function cnpjFicticio(): string {
   sequencia++;
-  const base = `9${String(Date.now() % 1e7).padStart(7, '0')}${String(sequencia).padStart(4, '0')}`.slice(0, 12);
+  const base = `9${String(Date.now() % 1e7).padStart(7, '0')}${String(sequencia).padStart(4, '0')}`.slice(
+    0,
+    12,
+  );
   return base + calcularDvCnpj(base);
 }
 
@@ -162,29 +170,106 @@ export async function novaEmpresa(ctx: Contexto, nome = 'Assessoria Ficticia'): 
       aceites: { termos_uso: true, politica_privacidade: true, dpa: true },
     })
     .expect(201);
-  await ctx.http().post('/v1/auth/confirmar-email').set(CSRF).set('X-Forwarded-For', ip).send({ token: tokenDoEmail(ctx.caixa, email) }).expect(200);
-  const login = await ctx.http().post('/v1/auth/login').set(CSRF).set('X-Forwarded-For', ip).send({ email, senha: SENHA }).expect(200);
-  return { tenantId: login.body.usuario.tenantId, email, cookie: cabecalhoCookie(login), usuarioId: login.body.usuario.id };
+  await ctx
+    .http()
+    .post('/v1/auth/confirmar-email')
+    .set(CSRF)
+    .set('X-Forwarded-For', ip)
+    .send({ token: tokenDoEmail(ctx.caixa, email) })
+    .expect(200);
+  const login = await ctx
+    .http()
+    .post('/v1/auth/login')
+    .set(CSRF)
+    .set('X-Forwarded-For', ip)
+    .send({ email, senha: SENHA })
+    .expect(200);
+  return {
+    tenantId: login.body.usuario.tenantId,
+    email,
+    cookie: cabecalhoCookie(login),
+    usuarioId: login.body.usuario.id,
+  };
 }
 
 /** Owner cria um usuário com o papel; o usuário define a senha pelo link e entra. */
 export async function novoUsuario(ctx: Contexto, owner: Conta, papel: Papel): Promise<Conta> {
   const email = emailUnico(papel);
   const ip = ipFicticio();
-  const r = await ctx.http().post('/v1/usuarios').set(CSRF).set('Cookie', owner.cookie).send({ nome: `Usuario ${papel} Ficticio`, email, papel }).expect(201);
-  await ctx.http().post('/v1/auth/redefinir-senha').set(CSRF).set('X-Forwarded-For', ip).send({ token: tokenDoEmail(ctx.caixa, email), novaSenha: SENHA }).expect(200);
-  const login = await ctx.http().post('/v1/auth/login').set(CSRF).set('X-Forwarded-For', ip).send({ email, senha: SENHA }).expect(200);
+  const r = await ctx
+    .http()
+    .post('/v1/usuarios')
+    .set(CSRF)
+    .set('Cookie', owner.cookie)
+    .send({ nome: `Usuario ${papel} Ficticio`, email, papel })
+    .expect(201);
+  await ctx
+    .http()
+    .post('/v1/auth/redefinir-senha')
+    .set(CSRF)
+    .set('X-Forwarded-For', ip)
+    .send({ token: tokenDoEmail(ctx.caixa, email), novaSenha: SENHA })
+    .expect(200);
+  const login = await ctx
+    .http()
+    .post('/v1/auth/login')
+    .set(CSRF)
+    .set('X-Forwarded-For', ip)
+    .send({ email, senha: SENHA })
+    .expect(200);
   return { tenantId: owner.tenantId, email, cookie: cabecalhoCookie(login), usuarioId: r.body.id };
 }
 
 /** Acompanha o job pela API (como a tela) até concluir ou falhar. */
-export async function esperarJob(ctx: Contexto, cookie: string, jobId: string, limiteMs = 600_000): Promise<JobPublico> {
+export async function esperarJob(
+  ctx: Contexto,
+  cookie: string,
+  jobId: string,
+  limiteMs = 600_000,
+): Promise<JobPublico> {
   const fim = Date.now() + limiteMs;
   for (;;) {
     const r = await ctx.http().get(`/v1/jobs/${jobId}`).set('Cookie', cookie).expect(200);
     const job = r.body as JobPublico;
     if (job.status === 'concluido' || job.status === 'falhou') return job;
-    if (Date.now() > fim) throw new Error(`job ${jobId} não terminou em ${limiteMs} ms (status ${job.status}, ${job.progresso}%)`);
+    if (Date.now() > fim)
+      throw new Error(
+        `job ${jobId} não terminou em ${limiteMs} ms (status ${job.status}, ${job.progresso}%)`,
+      );
     await new Promise((ok) => setTimeout(ok, 50));
   }
+}
+
+/**
+ * Item 19: o snapshot só nasce pela Ação. Para os testes que só precisam do snapshot, cria uma Ação mínima:
+ * kit de credor fictício + um texto aprovado (gravado direto pelo admin, sem passar pela revisão).
+ */
+export async function acaoParaSnapshot(ctx: Contexto, conta: Conta, segmentoId: string): Promise<string> {
+  const http = (u: string, corpo: object) =>
+    ctx.http().post(u).set(CSRF).set('Cookie', conta.cookie).send(corpo);
+  const sufixo = Math.random().toString(36).slice(2, 7);
+  const kit = await http('/v1/marcas', { tipo: 'credor', nome: `Credor Snapshot ${sufixo}` });
+  if (kit.status !== 201) throw new Error(`kit: ${kit.status} ${JSON.stringify(kit.body)}`);
+  const texto = 'Credor Snapshot: {primeiro_nome}, regularize sua conta. SAIR p/ cancelar';
+  const usuario = (
+    await ctx.admin.query<{ id: string }>(
+      'SELECT id FROM users WHERE tenant_id = $1 ORDER BY criado_em LIMIT 1',
+      [conta.tenantId],
+    )
+  ).rows[0]!.id;
+  const f = await ctx.admin.query<{ id: string }>(
+    `INSERT INTO fraseologias (tenant_id, familia_id, versao, codigo, brand_kit_id, fase, objetivo, texto, origem, status, status_validador, validacao,
+       criado_por, decidido_por, decidido_em)
+     VALUES ($1, gen_random_uuid(), 1, $2, $3, 'atraso', 'quitacao', $4, 'manual', 'aprovada', 'OK', '{"alertas": []}', $5, $5, now()) RETURNING id`,
+    [conta.tenantId, `SNAP-${sufixo.toUpperCase()}`, kit.body.id, texto, usuario],
+  );
+  const acao = await http('/v1/acoes', {
+    nome: `Ação para snapshot ${sufixo}`,
+    fase: 'atraso',
+    brandKitId: kit.body.id,
+    segmentoId,
+    variacoes: [f.rows[0]!.id],
+  });
+  if (acao.status !== 201) throw new Error(`ação: ${acao.status} ${JSON.stringify(acao.body)}`);
+  return acao.body.id;
 }

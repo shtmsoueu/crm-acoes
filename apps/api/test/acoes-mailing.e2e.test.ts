@@ -1,6 +1,7 @@
 // Fase 1c de ponta a ponta (doc 05 com §6.1) contra o PostgreSQL de teste, com 100 mil linhas FICTÍCIAS:
 // arquivo → segmento → Ação (fase obrigatória) → snapshot no worker → qualidade do lote → exportação
-// bloqueada sem autorização → exportação → URL assinada → retorno com opt-out → nova exportação sem os opt-outs.
+// bloqueada sem autorização → exportação (um arquivo por variação) → download por link de uso único →
+// retorno com opt-out → nova exportação sem os opt-outs.
 import { createHash } from 'node:crypto';
 import { calcularDvCpf, type JobPublico, type QualidadeLote } from '@crm/contracts';
 import { analisarSms } from '@crm/sms-counter';
@@ -104,17 +105,24 @@ async function rodar(conta: Conta, pedido: request.Response): Promise<JobPublico
   return job;
 }
 
-/** Corpo cru (bytes) do download, para conferir o SHA-256 do manifesto. */
-async function baixar(url: string): Promise<request.Response & { body: Buffer }> {
-  return (await ctx
-    .http()
-    .get(url.replace(/^\/api/, ''))
-    .buffer(true)
-    .parse((res, cb) => {
-      const partes: Buffer[] = [];
-      res.on('data', (c: Buffer) => partes.push(c));
-      res.on('end', () => cb(null, Buffer.concat(partes)));
-    })) as request.Response & { body: Buffer };
+/** Item 2: link de uso único (15 min) para um arquivo da exportação ('0', '1', …, 'excecoes', 'ficha'). */
+async function pedirLink(conta: Conta, arquivo: string | number, exportacao = exportacaoId): Promise<string> {
+  const r = await req(conta).post(`/v1/exportacoes/${exportacao}/arquivos/${arquivo}/link`).expect(200);
+  return r.body.url;
+}
+
+/** Corpo cru (bytes) do download, para conferir o SHA-256 do manifesto. Exige sessão. */
+async function baixar(
+  url: string,
+  conta: Conta | null = analista,
+): Promise<request.Response & { body: Buffer }> {
+  const pedido = ctx.http().get(url.replace(/^\/api/, ''));
+  if (conta) pedido.set('Cookie', conta.cookie);
+  return (await pedido.buffer(true).parse((res, cb) => {
+    const partes: Buffer[] = [];
+    res.on('data', (c: Buffer) => partes.push(c));
+    res.on('end', () => cb(null, Buffer.concat(partes)));
+  })) as request.Response & { body: Buffer };
 }
 
 function lerCsv(conteudo: Buffer): Record<string, string>[] {
@@ -241,7 +249,27 @@ describe('perfis de exportação (doc 05 §2)', () => {
     await req(visualizador)
       .post('/v1/perfis-exportacao', { nome: 'X', plataforma: 'X', colunas: [] })
       .expect(403);
-    expect((await req(visualizador).get('/v1/perfis-exportacao').expect(200)).body).toHaveLength(1);
+    // Os 3 perfis fixos do Kolmeya (item 22) + o criado no teste; os antigos de teste foram arquivados.
+    const perfis = (await req(visualizador).get('/v1/perfis-exportacao').expect(200)).body;
+    expect(perfis).toHaveLength(4);
+    expect(
+      perfis.filter((p: { sistema: boolean }) => p.sistema).map((p: { nome: string }) => p.nome),
+    ).toHaveLength(3);
+  });
+
+  it('perfil do sistema não se edita nem arquiva; duplicar cria uma cópia editável', async () => {
+    const perfis = (await req(analista).get('/v1/perfis-exportacao').expect(200)).body;
+    const leal3 = perfis.find((p: { sistema: boolean; padrao: boolean }) => p.sistema && p.padrao);
+    expect(leal3).toMatchObject({ formato: 'txt', delimitador: ';', codificacao: 'utf8', semAspas: true });
+    expect(leal3.colunas.map((c: { titulo: string }) => c.titulo)).toEqual(['Telefone', 'Msg', 'CPF/CNPJ']);
+    const { sistema: _s, padrao: _p, id: _i, ...corpo } = leal3;
+    expect(
+      (await req(analista).put(`/v1/perfis-exportacao/${leal3.id}`, corpo).expect(409)).body.erro.codigo,
+    ).toBe('perfil_sistema');
+    await req(analista).post(`/v1/perfis-exportacao/${leal3.id}/arquivar`).expect(409);
+    const copia = await req(analista).post(`/v1/perfis-exportacao/${leal3.id}/duplicar`).expect(201);
+    expect(copia.body).toMatchObject({ sistema: false, nome: `${leal3.nome} (cópia)` });
+    await req(analista).post(`/v1/perfis-exportacao/${copia.body.id}/arquivar`).expect(204);
   });
 });
 
@@ -252,7 +280,7 @@ describe('Ação (DC-04)', () => {
     const outraFase = await req(analista)
       .post('/v1/acoes', { ...base, fase: 'preventivo' })
       .expect(400);
-    expect(JSON.stringify(outraFase.body)).toContain('DC-04');
+    expect(JSON.stringify(outraFase.body)).toContain('outra fase da régua');
     const rascunho = await req(analista)
       .post('/v1/fraseologias', {
         brandKitId: kitId,
@@ -393,9 +421,23 @@ describe('100 mil linhas fictícias: snapshot, qualidade e exportação no worke
     ]);
     expect(m.janelaDisparo.texto).toBe('seg-sex 08:00-20:00; sab 08:00-14:00');
     expect(m.credor.autorizadoAte).toBe('2027-12-31');
-    expect(exp.arquivos.length).toBe(Math.ceil(qualidade.linhas / 40_000));
+    // Item 24: uma variação = um arquivo (dividido em partes de até 40 mil linhas dentro da variação).
+    expect(exp.arquivos.length).toBe(
+      Object.values(qualidade.porVariacao).reduce((t, v) => t + Math.ceil(v.linhas / 40_000), 0),
+    );
     expect(exp.arquivos.reduce((s: number, a: { linhas: number }) => s + a.linhas, 0)).toBe(qualidade.linhas);
-    expect(exp.arquivos[0].nome).toMatch(/^Loja-Exemplo_Atraso-dezembro-ficticia_\d{8}_01\.csv$/);
+    for (const a of exp.arquivos) {
+      expect(a.codModelo).toBe(a.variacao === 'A' ? 'SMS-ATR-A' : 'SMS-ATR-B');
+      expect(a.nome).toMatch(
+        new RegExp(`^Loja-Exemplo_Atraso-dezembro-ficticia_\\d{8}_${a.codModelo}-0\\d\\.csv$`),
+      );
+    }
+    expect(new Set(exp.arquivos.map((a: { nome: string }) => a.nome)).size).toBe(exp.arquivos.length);
+    // Item 6: a data do nome é a de São Paulo.
+    const hojeSp = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
+      .format(new Date())
+      .replace(/-/g, '');
+    expect(exp.arquivos[0].nome).toContain(`_${hojeSp}_`);
     for (const i of [0, 1, 7, 25, 97, N - 1]) expect(JSON.stringify(m)).not.toContain(cpf(i)); // nenhum CPF no manifesto
     const linhasBanco = await ctx.admin.query(
       'SELECT count(*)::int AS n, count(DISTINCT cod_modelo)::int AS cods FROM export_linhas WHERE export_id = $1',
@@ -406,17 +448,21 @@ describe('100 mil linhas fictícias: snapshot, qualidade e exportação no worke
     expect(acao.status).toBe('exportada');
   }, 600_000);
 
-  it('URL assinada: baixa sem sessão, confere o SHA-256 e cada linha é recontada ≤ 160 sem acento', async () => {
-    await req(visualizador).post(`/v1/exportacoes/${exportacaoId}/links`).expect(403);
-    const links = (await req(analista).post(`/v1/exportacoes/${exportacaoId}/links`).expect(200)).body;
-    expect(Date.parse(links.expiraEm) - Date.now()).toBeLessThanOrEqual(24 * 3600 * 1000 + 5000);
+  it('download (item 2): link de uso único, só para quem pediu; confere o SHA-256 e cada linha ≤ 160 sem acento', async () => {
+    await req(visualizador).post(`/v1/exportacoes/${exportacaoId}/arquivos/0/link`).expect(403);
+    const exp = (await req(analista).get(`/v1/exportacoes/${exportacaoId}`).expect(200)).body;
 
     const zaps = new Map<string, number>();
     let total = 0;
-    for (const a of links.arquivos) {
-      const r = await baixar(a.url);
+    for (const [i, a] of exp.arquivos.entries()) {
+      const pedido = await req(analista)
+        .post(`/v1/exportacoes/${exportacaoId}/arquivos/${i}/link`)
+        .expect(200);
+      expect(Date.parse(pedido.body.expiraEm) - Date.now()).toBeLessThanOrEqual(15 * 60 * 1000 + 5000);
+      const r = await baixar(pedido.body.url);
       expect(r.status).toBe(200);
       expect(r.headers['content-disposition']).toContain(a.nome);
+      expect(r.headers['cache-control']).toBe('no-store');
       expect(createHash('sha256').update(r.body).digest('hex')).toBe(a.sha256);
       const linhas = lerCsv(r.body);
       expect(linhas).toHaveLength(a.linhas);
@@ -425,7 +471,7 @@ describe('100 mil linhas fictícias: snapshot, qualidade e exportação no worke
         const analise = analisarSms(l.mensagem!);
         if (analise.codificacao !== 'GSM-7' || analise.unidades > 160 || /[{}]/.test(l.mensagem!))
           throw new Error(`linha inválida: ${l.mensagem}`);
-        expect(['SMS-ATR-A', 'SMS-ATR-B']).toContain(l.Cod_Modelo);
+        expect(l.Cod_Modelo).toBe(a.codModelo);
         expect(l.telefone).toMatch(/^5511\d{9}$/);
         expect(l.janela).toBe('seg-sex 08:00-20:00; sab 08:00-14:00');
         expect(l.centro_custo).toBe('CC-FICTICIO');
@@ -436,25 +482,42 @@ describe('100 mil linhas fictícias: snapshot, qualidade e exportação no worke
     expect([...zaps.keys()].sort()).toEqual(['(11) 98888-0001', '(11) 98888-0002', '(11) 98888-0003']);
     expect(Math.max(...zaps.values()) - Math.min(...zaps.values())).toBeLessThanOrEqual(1);
 
-    const rel = await baixar(links.excecoes.url);
-    expect(createHash('sha256').update(rel.body).digest('hex')).toBe(links.excecoes.sha256);
+    const urlExc = await pedirLink(analista, 'excecoes');
+    const rel = await baixar(urlExc);
+    expect(createHash('sha256').update(rel.body).digest('hex')).toBe(exp.excecoes.sha256);
     const excecoes = lerCsv(rel.body);
     expect(excecoes).toHaveLength(qualidade.excecoes);
     expect(new Set(excecoes.map((e) => e.motivo))).toContain('Mensagem acima de 160 caracteres');
     expect(rel.body.toString()).not.toMatch(/\b\d{11}\b/); // telefone e CPF nunca completos no relatório
 
-    // Assinatura adulterada, outro arquivo com a mesma assinatura ou expiração alterada: 403
-    const u = new URL(`http://x${links.arquivos[0].url}`);
-    const adulterada = `${u.pathname}?expira=${u.searchParams.get('expira')}&assinatura=${'A'.repeat(43)}`;
-    expect((await baixar(adulterada)).status).toBe(403);
-    expect((await baixar(links.arquivos[0].url.replace('/0?', '/1?'))).status).toBe(403);
-    expect(
-      (
-        await baixar(
-          links.arquivos[0].url.replace(/expira=\d+/, `expira=${Math.floor(Date.now() / 1000) + 3600}`),
-        )
-      ).status,
-    ).toBe(403);
+    // Usado = 403; sem sessão = barrado; de outro usuário = 403; token inventado = 403.
+    expect((await baixar(urlExc)).status).toBe(403);
+    const outro = await pedirLink(analista, 0);
+    expect([401, 403]).toContain((await baixar(outro, null)).status);
+    expect((await baixar(outro, owner)).status).toBe(403);
+    expect((await baixar(`/api/v1/downloads/${'A'.repeat(43)}`)).status).toBe(403);
+    expect((await baixar(outro)).status).toBe(200); // a tentativa de outro usuário não queimou o link
+    // Vencido (15 min) = 403.
+    const vencido = await pedirLink(analista, 0);
+    await ctx.admin.query(
+      "UPDATE download_tokens SET expira_em = now() - interval '1 second' WHERE tenant_id = $1 AND usado_em IS NULL",
+      [owner.tenantId],
+    );
+    expect((await baixar(vencido)).status).toBe(403);
+    // Auditoria: quem, IP e horário de cada download.
+    const aud = await ctx.admin.query(
+      "SELECT user_id, ip, metadados FROM audit_logs WHERE tenant_id = $1 AND acao = 'exportacao.baixada'",
+      [owner.tenantId],
+    );
+    expect(aud.rows.length).toBe(exp.arquivos.length + 2);
+    expect(aud.rows.every((r) => r.user_id === analista.usuarioId && r.ip && r.metadados.baixadoEm)).toBe(
+      true,
+    );
+    const usados = await ctx.admin.query(
+      'SELECT count(*)::int AS n FROM download_tokens WHERE tenant_id = $1 AND usado_em IS NOT NULL AND usado_ip IS NOT NULL',
+      [owner.tenantId],
+    );
+    expect(usados.rows[0].n).toBe(exp.arquivos.length + 2);
   }, 600_000);
 });
 
@@ -474,18 +537,25 @@ describe('retorno com opt-out automático (doc 05 §5)', () => {
       colunaTelefone: 'numero',
       colunaStatus: 'situacao',
       colunaResposta: 'resposta',
+      colunaCpf: null,
+      formato: 'generico',
     });
     return rodar(analista, r);
   }
 
   it('SAIR vai para a supressão; número inválido conta ocorrência; eventos guardam o Cod_Modelo', async () => {
-    const links = (await req(analista).post(`/v1/exportacoes/${exportacaoId}/links`).expect(200)).body;
-    const linhas = lerCsv((await baixar(links.arquivos[0].url)).body).slice(0, 400);
+    // Um arquivo por variação: metade das linhas do primeiro arquivo (A) e metade do último (B).
+    const ultimo =
+      (await req(analista).get(`/v1/exportacoes/${exportacaoId}`).expect(200)).body.arquivos.length - 1;
+    const doA = lerCsv((await baixar(await pedirLink(analista, 0))).body);
+    const doB = lerCsv((await baixar(await pedirLink(analista, ultimo))).body);
+    const linhas = doA.slice(0, 200).flatMap((l, i) => [l, doB[i]!]);
     optOuts = linhas.slice(0, 50).map((l) => l.telefone!);
     invalidos = linhas.slice(50, 80).map((l) => l.telefone!);
     const corpo = [
       ...optOuts.map((t, i) => `${t};ENTREGUE;${i % 2 ? 'Sair' : 'PARE de mandar'}`),
       ...invalidos.map((t) => `${t};Numero Invalido;`),
+      `${linhas[399]!.telefone};Status Que Ninguem Conhece;`,
       ...linhas.slice(80).map((l) => `${l.telefone};entregue;`),
       '11999;entregue;',
       `5521999990000;entregue;quero negociar`,
@@ -498,6 +568,10 @@ describe('retorno com opt-out automático (doc 05 §5)', () => {
       semTelefone: 1,
       foraDoMailing: 1,
       porEvento: { opt_out: 50, invalido: 30, entregue: 320, resposta: 1 },
+      // Item 5: o status que não reconheci aparece com o valor e a contagem.
+      statusDesconhecido: 1,
+      statusNaoReconhecidos: { 'Status Que Ninguem Conhece': 1 },
+      blacklist: 50,
     });
     const porCod = (job.resultado as { porCodModelo: Record<string, Record<string, number>> }).porCodModelo;
     expect(Object.keys(porCod).sort()).toEqual(['SMS-ATR-A', 'SMS-ATR-B']);
@@ -540,7 +614,9 @@ describe('retorno com opt-out automático (doc 05 §5)', () => {
       (s, e) => s + (e.avisos?.telefone_suprimido ?? 0) + (e.descartes?.telefone_suprimido ?? 0),
       0,
     );
-    expect(suprimidos).toBe(51);
+    // 50 opt-outs + 1 supressão manual; um telefone pode estar em mais de um lead (a massa repete telefone).
+    expect(suprimidos).toBeGreaterThanOrEqual(51);
+    expect(suprimidos).toBeLessThanOrEqual(60);
     // Inválido em 2 retornos: o mailing descarta (o snapshot não sabe de retorno; o gerador sabe).
     const q = (await rodar(analista, await req(analista).post(`/v1/acoes/${outra.body.id}/qualidade`)))
       .resultado as QualidadeLote;
@@ -551,8 +627,8 @@ describe('retorno com opt-out automático (doc 05 §5)', () => {
 });
 
 describe('arquivos expiram e só o manifesto fica (doc 05 §4)', () => {
-  it('manutenção remove os arquivos vencidos; links passam a responder 410', async () => {
-    const links = (await req(analista).post(`/v1/exportacoes/${exportacaoId}/links`).expect(200)).body;
+  it('manutenção remove os arquivos vencidos; pedir link ou baixar passa a responder 410', async () => {
+    const pendente = await pedirLink(analista, 0);
     await ctx.admin.query("UPDATE action_exports SET expira_em = now() - interval '1 minute' WHERE id = $1", [
       exportacaoId,
     ]);
@@ -561,8 +637,8 @@ describe('arquivos expiram e só o manifesto fica (doc 05 §4)', () => {
     const exp = (await req(analista).get(`/v1/exportacoes/${exportacaoId}`).expect(200)).body;
     expect(exp).toMatchObject({ status: 'expirada', disponivel: false });
     expect(exp.manifesto.contagens.conferencia).toBe(true);
-    await req(analista).post(`/v1/exportacoes/${exportacaoId}/links`).expect(410);
-    expect((await baixar(links.arquivos[0].url)).status).toBe(403);
+    await req(analista).post(`/v1/exportacoes/${exportacaoId}/arquivos/0/link`).expect(410);
+    expect((await baixar(pendente)).status).toBe(410);
     const { rows } = await ctx.admin.query('SELECT arquivos FROM action_exports WHERE id = $1', [
       exportacaoId,
     ]);
@@ -579,6 +655,11 @@ describe('isolamento entre tenants (regra 1)', () => {
     await req(outro).get(`/v1/exportacoes/${exportacaoId}`).expect(404);
     await req(outro).post(`/v1/acoes/${acaoId}/exportacoes`).expect(404);
     expect((await req(outro).get('/v1/acoes').expect(200)).body).toEqual([]);
-    expect((await req(outro).get('/v1/perfis-exportacao').expect(200)).body).toEqual([]);
+    // O outro tenant só vê os próprios perfis fixos do Kolmeya, nunca o perfil criado aqui.
+    const perfisOutro = (await req(outro).get('/v1/perfis-exportacao').expect(200)).body;
+    expect(perfisOutro.every((p: { sistema: boolean; id: string }) => p.sistema && p.id !== perfilId)).toBe(
+      true,
+    );
+    await req(outro).post(`/v1/exportacoes/${exportacaoId}/arquivos/0/link`).expect(404);
   });
 });
