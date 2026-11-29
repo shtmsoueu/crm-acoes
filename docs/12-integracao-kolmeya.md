@@ -27,7 +27,7 @@
 | Busca | `/report/sms/phones`, `/report/sms/cpfs` | Histórico por telefone e por CPF |
 | Não Perturbe | `/blacklist-not-disturb` | Consulta de telefone na lista de São Paulo |
 | Financeiro | `/report/sms/tickets`, `/tickets/file`, `/balance` | Extrato por dia e centro de custo, com saldo pré-pago |
-| Blacklist | `/tenants/{id}/blacklist` | Inclusão manual ou por arquivo `telefone;cpf`, com bloqueio por telefone ou por telefone + CPF |
+| Blacklist | `/tenants/{id}/blacklist` | Inclusão manual ou por arquivo `.csv`/`.txt` com cabeçalho `telefone;cpf` (nessa ordem; só o telefone é obrigatório), com bloqueio por telefone ou por telefone + CPF (P84, confirmada) |
 | Centros de custo | `/tenants/{id}/segments` | 16 centros (seção 5) |
 | Usuários | `/tenants/{id}/users` | Usuários do tenant |
 | Perfil | `/password/change` | Senha, 2FA (hoje **desativado** nesta conta) e sessões |
