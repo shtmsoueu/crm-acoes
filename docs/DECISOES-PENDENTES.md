@@ -104,3 +104,26 @@ Premissas adotadas enquanto Q1–Q5 do ROD não são respondidas. O Claude Code 
 | P74 | Espaçamento | Os px fora da base 4 do `componentes.css` (2, 5, 6, 7, 10, 14, 22) viraram tokens 4/8/12/16/24 (chips, abas, alertas e células ficaram de 1 a 4 px diferentes). A escala de espaço do Tailwind foi **substituída** pela dos tokens: `p-5`, `gap-2.5` etc. deixam de existir. Testes no `@crm/ui` e no `@crm/web` barram regressão | DV-06 |
 | P75 | Ícones | `lucide-react` 1.72.0 (exato, ISC), traço 1,75, 16/20/24 px, sempre ao lado de texto. Toda lista vazia usa `Vazio` (ícone + frase + ação). Sem imagem decorativa nas telas de trabalho (só o logo do credor, que é conteúdo) | Pedido da 1c |
 | P76 | Dev | `pnpm dev` escuta só em 127.0.0.1 (web com `-H`, API com `HOST`); acesso de fora pelo túnel SSH | Pedido da 1c |
+
+## Premissas das correções 1c + Kolmeya (só arquivo, sem integração)
+
+Prompt em vigor: `docs/prompt-correcoes-1c-kolmeya.md`. Revogam: **P49** (quem cria não aprova, regra ligada por padrão), **P69** (sai a URL assinada sem sessão) e **P72** (passa a haver perfis prontos do Kolmeya).
+
+| # | Assunto | Premissa | Motivo |
+|---|---|---|---|
+| P77 | Sem integração | Nenhuma chamada ao Kolmeya (API, token, webhook). O CRM gera o `.txt` + a ficha e importa o relatório baixado à mão. Só SMS | Regra do prompt |
+| P78 | Layout 2489 | Perfil "Kolmeya · Layout 2489" (TELEFONE;NOME;PRODUTO;CODIGO DE BARRAS, mensagem na ficha com @NOME, @PRODUTO, @COD_BARRAS, @_PRIMEIRO_NOME) fica marcado **a confirmar com um arquivo de exemplo**. Pior caso: nome 36, produto 31, código de barras 47 dígitos | docs/12 §4; `TODO(confirmar-doc-oficial)` |
+| P79 | Aspas e `;` | O Kolmeya não lê aspas: nos perfis `semAspas`, mensagem com `;` ou `"` vira exceção (`delimitador_na_mensagem`) em vez de ir entre aspas | docs/12 §3 |
+| P80 | CPF completo | CPF/CNPJ completo só dentro do arquivo do Kolmeya (Leal 3 colunas) e do arquivo de blacklist, porque a plataforma exige. Nunca em tela, log, manifesto, ficha ou auditoria | Regra 9 |
+| P81 | TW Capital | Entra nas sementes com prefixo TW, **sem cores** (não está em `docs/11`): nome por escrito até ter Brand Kit | Regra 6/7 |
+| P82 | Prefixo do Cod_Modelo | Campo do Brand Kit, único por tenant. O pedido diz "2 a 3 letras", mas os prefixos dados (S, C, B) têm **1 letra**: o check aceita **1 a 3**. Códigos novos: `S-ATR-01`; os antigos (`SMS-ATR-1`) continuam válidos | Item 21; **confirmar** |
+| P83 | Centros de custo | Um ativo por carteira. As sementes têm id fictício (`9000xx`), nascem **inativas** e marcadas como fictícias: a exportação só libera com um centro ativo e **conferido** (id ou nome editado à mão) | Regra 10 |
+| P84 | Blacklist | Arquivo `telefone;cpf` (cabeçalho, CRLF) só com o que veio no relatório do operador; cifrado, expira em `MAILING_DIAS_ARQUIVO`. Cabeçalho exato a confirmar no Kolmeya | docs/12 §6; `TODO(confirmar-doc-oficial)` |
+| P85 | Perfis do sistema | Os 3 perfis do Kolmeya são criados na primeira listagem do tenant (como as sementes de marca), são só leitura e duplicáveis. **Todos os perfis criados antes da migration 0007 foram arquivados** (eram de teste) | Item 22 |
+| P86 | Download | Link de uso único **por arquivo**, 15 min, preso ao usuário que pediu, com sessão. Usado, vencido ou de outro usuário = 403; arquivo já removido = 410. Só o hash do token fica no banco; cada download é auditado com usuário, IP e horário | Item 2 |
+| P87 | Janela | Teto de 08:00–20:00 em qualquer faixa do credor. Sem janela (ou vazia depois do corte) a exportação bloqueia. O horário de início da ação precisa cair dentro da faixa do dia da semana da data do disparo | Item 4 |
+| P88 | Domínio do link | Link só em domínio oficial do kit (ou subdomínio). Kit sem domínio cadastrado = nenhum link permitido. Conferido ao salvar a ação, na qualidade (por lead) e na exportação | Item 1 |
+| P89 | Canais oficiais nas sementes | **Não preenchidos**: as fichas de marca em PDF não puderam ser lidas neste ambiente (sem `poppler-utils`/`pypdf`). Nada foi inventado; `CANAIS_SEMENTE` fica vazio com `TODO` | Item 10, regra 10 |
+| P90 | Retorno | Ação achada pelo CODACAO (`A0001`) no nome do arquivo ou na coluna `job`; sem isso, 422 com a lista para escolher. Com CPF no relatório, casa telefone **e** CPF; CPF diferente não entra na ação. Status desconhecidos são listados (até 20 valores). Na planilha de respostas, o evento gravado é a resposta (não conta como "entregue" no painel) | Itens 5 e 28 |
+| P91 | Painel | Status = o último por telefone (o mesmo relatório pode subir duas vezes). Linha fora do mailing não entra em enviados nem no custo. Custo real = enviados × `tenants.preco_sms` (padrão R$ 0,047) | Item 29 |
+| P92 | Nome do arquivo | Perfil sem `{codmodelo}` no nome e com mais de uma variação: o Cod_Modelo entra junto do número da parte, para A e B não terem o mesmo nome | Item 24 |
