@@ -1,7 +1,7 @@
 'use client';
-// Segmento: executar (prévia = contagem + funil + 20 linhas mascaradas), congelar snapshot,
+// Segmento: prévia (contagem + funil + 20 linhas mascaradas), retratos gerados pelas ações,
 // histórico de versões imutáveis e criação de nova versão.
-import type { DefinicaoParametro, Funil as TFunil, JobPublico, LeadMascarado, ResultadoPreview, ResultadoValidacaoSql, ValoresParametros } from '@crm/contracts';
+import type { DefinicaoParametro, Funil as TFunil, LeadMascarado, ResultadoPreview, ResultadoValidacaoSql, ValoresParametros } from '@crm/contracts';
 import { Layers } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -12,9 +12,7 @@ import { Aviso, Carregando, Erro, Estados, Sucesso, useCarga, Vazio } from '@/ap
 import { EditorDefinicao, limparDefinicao, type Definicao, type TipoFonte } from '@/app/_ui/segmento/editor';
 import { ErroDetalhado } from '@/app/_ui/segmento/erro';
 import { Amostra, Funil } from '@/app/_ui/segmento/funil';
-import { ProgressoJob } from '@/app/_ui/job';
 import { usePode } from '@/app/_ui/sessao';
-import { terminou, useJob } from '@/lib/jobs';
 import { api } from '@/lib/api';
 import { dataHora, numero, ROTULO_TIPO_CONEXAO } from '@/lib/rotulos';
 
@@ -88,20 +86,16 @@ function Resumo({ total, funil, truncado, limite }: { total: number; funil: TFun
   );
 }
 
-function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }) {
+function Executar({ seg }: { seg: Segmento }) {
   const podeExecutar = usePode('criar_acao');
   const [numeroVersao, setNumeroVersao] = useState(seg.versaoAtual);
   const versao = seg.versoes.find((v) => v.numero === numeroVersao) ?? seg.versoes[0]!;
   const [valores, setValores] = useState<Record<string, string>>({});
   const [resultado, setResultado] = useState<ResultadoPreview | null>(null);
-  const [pedido, setPedido] = useState<JobPublico | null>(null);
-  const job = useJob(pedido, (j) => {
-    if (j.status === 'concluido') aoCongelar();
-  });
   const [erro, setErro] = useState<unknown>(null);
-  const [ocupado, setOcupado] = useState<'previa' | 'snapshot' | null>(null);
+  const [ocupado, setOcupado] = useState<'previa' | null>(null);
 
-  if (!podeExecutar) return <Aviso>Executar prévia e congelar snapshot exige o papel Analista, Admin ou Owner.</Aviso>;
+  if (!podeExecutar) return <Aviso>Executar a prévia exige o papel Analista, Admin ou Owner.</Aviso>;
 
   const corpo = () => ({
     versao: numeroVersao,
@@ -112,25 +106,11 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
     e.preventDefault();
     setOcupado('previa');
     setErro(null);
-    setPedido(null);
     try {
       setResultado(await api<ResultadoPreview>(`/segmentos/${seg.id}/previa`, { corpo: corpo() }));
     } catch (e) {
       setErro(e);
       setResultado(null);
-    } finally {
-      setOcupado(null);
-    }
-  }
-
-  async function congelar() {
-    setOcupado('snapshot');
-    setErro(null);
-    try {
-      // O snapshot roda no worker: a API devolve o job e a tela acompanha o progresso.
-      setPedido(await api<JobPublico>(`/segmentos/${seg.id}/snapshots`, { corpo: corpo() }));
-    } catch (e) {
-      setErro(e);
     } finally {
       setOcupado(null);
     }
@@ -189,14 +169,10 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
           <Funil funil={resultado.funil} />
           <h3 className="crm-h3">Amostra mascarada ({numero(resultado.amostra.length)} de {numero(resultado.total)})</h3>
           <Amostra leads={resultado.amostra} />
-          <div className="flex flex-wrap items-center gap-4">
-            <Botao type="button" ocupado={ocupado === 'snapshot' || (job != null && !terminou(job))} onClick={() => void congelar()}>
-              Congelar snapshot
-            </Botao>
-            <span className="crm-nota">Executa de novo e guarda o resultado com data e hora. Não pode ser alterado depois.</span>
-          </div>
-          {job && <ProgressoJob job={job} />}
-          {job?.status === 'concluido' && <Sucesso>Snapshot criado com {numero((job.resultado as { total: number }).total)} leads.</Sucesso>}
+          {/* Item 19: o retrato do público (snapshot) só nasce pela Ação, para ficar ligado a ela. */}
+          <p className="crm-nota">
+            Para usar este público, crie uma <Link href="/acoes/nova">ação</Link>: o retrato do público é gerado dentro dela.
+          </p>
         </div>
       )}
     </section>
@@ -218,14 +194,10 @@ function Snapshots({ segId, versaoCarga }: { segId: string; versaoCarga: number 
         vazio={
           <Vazio
             icone={Layers}
-            titulo="Nenhum snapshot"
-            acao={
-              <a href="#executar" className="crm-btn crm-btn--sec">
-                Gerar prévia
-              </a>
-            }
+            titulo="Nenhum retrato do público ainda"
+            acao={null}
           >
-            Gere a prévia e congele o resultado para registrar “para quem foi enviado”.
+            Os retratos aparecem aqui quando uma ação usa este segmento.
           </Vazio>
         }
       >
@@ -346,7 +318,6 @@ export default function DetalheSegmento() {
   const podeEditar = usePode('criar_acao');
   const carga = useCarga(() => api<Segmento>(`/segmentos/${id}`), [id]);
   const [editando, setEditando] = useState(false);
-  const [contadorSnap, setContadorSnap] = useState(0);
   const [aviso, setAviso] = useState<string | null>(null);
 
   if (carga.erro) return <Erro erro={carga.erro} tentarDeNovo={carga.recarregar} />;
@@ -365,8 +336,8 @@ export default function DetalheSegmento() {
       </p>
       {aviso && <Sucesso>{aviso}</Sucesso>}
 
-      <Executar key={seg.versaoAtual} seg={seg} aoCongelar={() => setContadorSnap((n) => n + 1)} />
-      <Snapshots segId={seg.id} versaoCarga={contadorSnap} />
+      <Executar key={seg.versaoAtual} seg={seg} />
+      <Snapshots segId={seg.id} versaoCarga={0} />
 
       <section className="crm-secao" aria-labelledby="versoes">
         <div className="flex flex-wrap items-center justify-between gap-3">

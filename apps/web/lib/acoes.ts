@@ -9,11 +9,14 @@ import type {
   StatusAcao,
   EventoRetorno,
   MapeamentoRetorno,
+  ModoLote,
+  FichaDisparo,
 } from '@crm/contracts';
 import type { Liberacao } from './marcas';
 
 export interface ItemAcao {
   id: string;
+  codigo: string;
   nome: string;
   fase: Fase;
   canal: 'sms';
@@ -42,6 +45,11 @@ export interface VariacaoAcao {
 export interface Perfil extends PerfilExportacao {
   id: string;
   arquivado: boolean;
+  /** Perfil fixo do sistema (Kolmeya): só leitura, duplicável. */
+  sistema: boolean;
+  padrao: boolean;
+  aguardandoExemplo: boolean;
+  layoutKolmeya: number | null;
 }
 
 export interface ExportacaoResumo {
@@ -50,6 +58,7 @@ export interface ExportacaoResumo {
   linhas: number;
   excecoes: number;
   arquivos: number;
+  temFicha: boolean;
   expiraEm: string;
   criadoEm: string;
   criadoPor: string | null;
@@ -64,12 +73,17 @@ export interface ResumoRetorno {
   invalidosMarcados: number;
   semTelefone: number;
   statusDesconhecido: number;
+  statusNaoReconhecidos?: Record<string, number>;
   foraDoMailing: number;
+  cpfDivergente?: number;
+  formato?: 'kolmeya_disparos' | 'generico';
+  blacklist?: number;
   porCodModelo: Record<string, Partial<Record<EventoRetorno, number>>>;
 }
 
 export interface DetalheAcao {
   id: string;
+  codigo: string;
   nome: string;
   fase: Fase;
   canal: 'sms';
@@ -82,6 +96,9 @@ export interface DetalheAcao {
   estratificarPor: Estratificacao;
   dataLimite: string | null;
   link: string | null;
+  dataDisparo: string | null;
+  horaInicio: string | null;
+  modoLote: ModoLote;
   status: StatusAcao;
   criadoEm: string;
   atualizadoEm: string;
@@ -93,6 +110,8 @@ export interface DetalheAcao {
     autorizadoAte: string | null;
     janela: FaixaJanela[];
     janelaTexto: string;
+    dominios: string[];
+    centroCusto: { centroId: number; nome: string } | null;
   };
   segmento: { id: string; nome: string };
   snapshot: { id: string; total: number; criadoEm: string; versaoSegmento: number; truncado: boolean } | null;
@@ -110,7 +129,9 @@ export interface DetalheAcao {
     criadoEm: string;
     criadoPor: string | null;
     jobId: string | null;
+    blacklist: { nome: string; linhas: number; disponivel: boolean } | null;
   }[];
+  precoSms: number;
 }
 
 export interface ArquivoPublico {
@@ -118,6 +139,9 @@ export interface ArquivoPublico {
   linhas: number;
   bytes: number;
   sha256: string;
+  variacao: string | null;
+  codModelo: string | null;
+  disponivel: boolean;
 }
 
 export interface DetalheExportacao {
@@ -132,15 +156,43 @@ export interface DetalheExportacao {
   };
   arquivos: ArquivoPublico[];
   excecoes: ArquivoPublico;
+  ficha: { dados: FichaDisparo; arquivo: ArquivoPublico } | null;
 }
 
-export interface LinksExportacao {
-  expiraEm: string;
-  arquivos: (Omit<ArquivoPublico, 'bytes'> & { url: string })[];
-  excecoes: Omit<ArquivoPublico, 'bytes'> & { url: string };
+/** Item 29: painel por variação. */
+export interface LinhaResultado {
+  variacao: string;
+  codModelo: string | null;
+  exportadas: number;
+  enviados: number;
+  entregues: number;
+  falhas: number;
+  pendentes: number;
+  respostas: number;
+  optOuts: number;
+  cliques: number;
+  taxaEntrega: number | null;
+  custoReal: number;
 }
 
-export type { JobPublico, QualidadeLote, MapeamentoRetorno };
+export interface Resultados {
+  precoSms: number;
+  foraDoMailing: number;
+  porVariacao: LinhaResultado[];
+  total: Omit<LinhaResultado, 'variacao' | 'codModelo' | 'pendentes' | 'cliques'>;
+}
+
+/**
+ * Item 2: pede um link de uso único (15 min) e abre o download na mesma aba.
+ * O link só funciona para quem pediu, com a sessão aberta.
+ */
+export async function baixarArquivo(caminho: string): Promise<void> {
+  const { api } = await import('./api');
+  const r = await api<{ url: string }>(caminho, { corpo: {} });
+  window.location.assign(r.url);
+}
+
+export type { JobPublico, QualidadeLote, MapeamentoRetorno, FichaDisparo };
 
 export const bytes = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;

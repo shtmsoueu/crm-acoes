@@ -289,6 +289,28 @@
   resize: vertical;
   min-height: 72px;
 }
+/* Item 16: select e campo de arquivo com a mesma altura dos outros campos (40 px). */
+.crm-select,
+.crm-input[type='file'] {
+  height: var(--crm-campo-altura);
+}
+.crm-input[type='file'] {
+  padding: 0 var(--crm-esp-3) 0 0;
+  line-height: calc(var(--crm-campo-altura) - 2 * var(--crm-borda));
+  overflow: hidden;
+}
+.crm-input[type='file']::file-selector-button {
+  height: 100%;
+  margin-right: var(--crm-esp-3);
+  padding: 0 var(--crm-esp-3);
+  border: 0;
+  border-right: var(--crm-borda) solid var(--crm-superficie-borda);
+  background: var(--crm-superficie-pagina);
+  color: var(--crm-texto-principal);
+  font: inherit;
+  font-weight: var(--crm-peso-semibold);
+  cursor: pointer;
+}
 .crm-input:focus,
 .crm-select:focus,
 .crm-textarea:focus {
@@ -638,4 +660,138 @@
   height: 100%;
   border-radius: var(--crm-raio-xs);
   background: var(--crm-acao-fundo);
+}
+
+/* ---------- Correções 1c + Kolmeya ---------- */
+/* Item 11: botão sem a seta automática (Voltar, Cancelar). */
+.crm-btn--sem-seta::after {
+  content: none;
+}
+/* Item 18: texto longo quebra dentro da célula em vez de criar rolagem horizontal. */
+.crm-texto-quebra {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* Item 27: passos do assistente. */
+.crm-passos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--crm-esp-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.crm-passo {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--crm-esp-2);
+  min-height: var(--crm-botao-altura);
+  padding: 0 var(--crm-esp-3);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-sm);
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-secundario);
+  font-weight: var(--crm-peso-semibold);
+  cursor: pointer;
+}
+.crm-passo[aria-current='step'] {
+  border-color: var(--crm-acao-fundo);
+  background: var(--crm-acao-suave);
+  color: var(--crm-texto-principal);
+}
+.crm-passo:focus-visible {
+  box-shadow: var(--crm-acao-foco);
+}
+.crm-passo__num {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--crm-raio-sm);
+  background: var(--crm-superficie-pagina);
+  color: var(--crm-texto-principal);
+  font-size: var(--crm-fs-pequeno);
+}
+.crm-passo[aria-current='step'] .crm-passo__num {
+  background: var(--crm-acao-fundo);
+  color: var(--crm-acao-texto);
+}
+/* Resumo em pares rótulo/valor (conferir, ficha). */
+.crm-resumo {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: var(--crm-esp-2) var(--crm-esp-4);
+  margin: 0;
+}
+.crm-resumo dt {
+  color: var(--crm-texto-secundario);
+  font-size: var(--crm-fs-pequeno);
+}
+.crm-resumo dd {
+  margin: 0;
+  font-weight: var(--crm-peso-semibold);
+  overflow-wrap: anywhere;
+}
+/* Item 29: barra na cor neutra de ação (nunca a cor do credor, DV-08). */
+.crm-barra {
+  height: 6px;
+  margin-top: var(--crm-esp-1);
+  background: var(--crm-superficie-pagina);
+  border-radius: var(--crm-raio-xs);
+  overflow: hidden;
+  max-width: 160px;
+}
+.crm-barra > span {
+  display: block;
+  height: 100%;
+  background: var(--crm-acao-fundo);
+}
+/* Item 12: menu em grupos. */
+.crm-menu-grupos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--crm-esp-2) var(--crm-esp-5);
+}
+.crm-menu-grupo {
+  display: grid;
+  gap: var(--crm-esp-1);
+}
+.crm-menu-grupo__titulo {
+  font-size: var(--crm-fs-pequeno);
+  color: var(--crm-texto-secundario);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.crm-menu-grupo__itens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--crm-esp-1) var(--crm-esp-3);
+}
+/* Item 26: ficha de disparo impressa ("Salvar em PDF"). */
+.crm-ficha-passos {
+  display: grid;
+  gap: var(--crm-esp-2);
+  margin: 0;
+  padding-left: var(--crm-esp-5);
+}
+@media print {
+  .crm-nao-imprimir,
+  header,
+  nav {
+    display: none !important;
+  }
+  .crm-app,
+  body {
+    background: var(--crm-neutro-branco);
+  }
+  .crm-secao,
+  .crm-card {
+    break-inside: avoid;
+    border-color: var(--crm-texto-secundario);
+  }
+  .crm-ficha a {
+    text-decoration: none;
+    color: var(--crm-texto-principal);
+  }
 }

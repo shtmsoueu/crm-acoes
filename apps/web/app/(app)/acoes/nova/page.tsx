@@ -15,7 +15,7 @@ export default function NovaAcao() {
       <Cabecalho sobrelinha="Operação" titulo="Nova" destaque="ação" />
       <FormularioAcao
         inicial={ACAO_VAZIA}
-        rotuloBotao="Criar ação →"
+        rotuloBotao="Criar ação"
         salvar={async (v) => {
           const r = await api<{ id: string }>('/acoes', { corpo: v });
           router.push(`/acoes/${r.id}`);

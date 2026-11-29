@@ -1,6 +1,6 @@
 'use client';
-// Ação de ponta a ponta (doc 05 §6.1): público (snapshot no worker) → qualidade do lote → exportação com
-// manifesto e URL assinada → retorno com opt-out. Todo processamento pesado mostra o progresso do job.
+// Ação de ponta a ponta: público (snapshot no worker) → qualidade do lote → arquivo + ficha de disparo →
+// download de uso único → retorno com opt-out → painel por variação. Processamento pesado mostra o progresso.
 import {
   ROTULO_EVENTO_RETORNO,
   ROTULO_FASE,
@@ -13,8 +13,8 @@ import {
 } from '@crm/contracts';
 import {
   Archive,
+  ChartColumn,
   CircleCheck,
-  Copy,
   FileDown,
   FileUp,
   Layers,
@@ -33,16 +33,17 @@ import { usePode } from '@/app/_ui/sessao';
 import {
   bytes,
   type DetalheAcao,
+  baixarArquivo,
   type DetalheExportacao,
   type JobPublico,
-  type LinksExportacao,
   type QualidadeLote,
+  type Resultados,
   type ResumoRetorno,
 } from '@/lib/acoes';
 import { api } from '@/lib/api';
 import { terminou, useJob } from '@/lib/jobs';
 import { classeFase, corCredor, data } from '@/lib/marcas';
-import { dataHora, numero } from '@/lib/rotulos';
+import { dataHora, moeda, numero } from '@/lib/rotulos';
 
 function Secao({
   id,
@@ -168,7 +169,7 @@ function Qualidade({ q }: { q: QualidadeLote }) {
           itens={Object.entries(q.porVariacao).map(([r, v]) => [`${r} · ${v.codModelo}`, v.linhas])}
         />
         {Object.keys(q.porWhatsapp).length > 0 && (
-          <Barras titulo="Rodízio de WhatsApp (DF-06)" itens={Object.entries(q.porWhatsapp)} />
+          <Barras titulo="Rodízio de WhatsApp" itens={Object.entries(q.porWhatsapp)} />
         )}
       </div>
       {Object.keys(q.porEstrato).length > 0 && (
@@ -360,7 +361,7 @@ function LoteEExportacao({ acao, recarregar }: { acao: DetalheAcao; recarregar: 
             disabled={acao.bloqueiosExportacao.length > 0}
             onClick={() => void exportacao.disparar(`/acoes/${acao.id}/exportacoes`)}
           >
-            Exportar mailing →
+            Gerar arquivo
           </Botao>
         )}
       </div>
@@ -387,142 +388,139 @@ function LoteEExportacao({ acao, recarregar }: { acao: DetalheAcao; recarregar: 
   );
 }
 
+function BotaoBaixar({ caminho, children }: { caminho: string; children: ReactNode }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<unknown>(null);
+  return (
+    <span className="grid gap-1">
+      <Botao
+        type="button"
+        secundario
+        ocupado={ocupado}
+        onClick={async () => {
+          setOcupado(true);
+          setErro(null);
+          try {
+            await baixarArquivo(caminho);
+          } catch (e) {
+            setErro(e);
+          } finally {
+            setOcupado(false);
+          }
+        }}
+      >
+        <span className="crm-icone-texto">
+          <FileDown aria-hidden="true" size={16} strokeWidth={1.75} /> {children}
+        </span>
+      </Botao>
+      {erro != null && <Erro erro={erro} />}
+    </span>
+  );
+}
+
 function Exportacoes({ acao }: { acao: DetalheAcao }) {
   const podeExportar = usePode('exportar');
-  const [aberta, setAberta] = useState<string | null>(null);
-  const [links, setLinks] = useState<Record<string, LinksExportacao>>({});
-  const [erro, setErro] = useState<unknown>(null);
+  const [aberta, setAberta] = useState<string | null>(acao.exportacoes[0]?.id ?? null);
   const detalhe = useCarga(
     () => (aberta ? api<DetalheExportacao>(`/exportacoes/${aberta}`) : Promise.resolve(null)),
     [aberta],
   );
 
-  async function gerarLinks(id: string) {
-    setErro(null);
-    try {
-      const l = await api<LinksExportacao>(`/exportacoes/${id}/links`, { metodo: 'POST' });
-      setLinks({ ...links, [id]: l });
-    } catch (e) {
-      setErro(e);
-    }
-  }
+  // Sem exportação, o próximo passo é a seção "Lote e exportação" logo acima: não repete o estado vazio.
+  if (acao.exportacoes.length === 0) return null;
 
   return (
-    <Secao id="exportacoes" titulo="Exportações">
-      {acao.exportacoes.length === 0 ? (
-        <Vazio
-          compacto
-          icone={FileDown}
-          titulo="Nenhuma exportação"
-          acao={
-            <a href="#lote" className="crm-btn crm-btn--sec">
-              Ir para a exportação
-            </a>
-          }
-        >
-          Cada exportação gera os arquivos do perfil, o relatório de exceções e o manifesto com SHA-256.
-        </Vazio>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="crm-tabela">
-            <thead>
-              <tr>
-                <th scope="col">Gerada</th>
-                <th scope="col">Linhas</th>
-                <th scope="col">Exceções</th>
-                <th scope="col">Arquivos</th>
-                <th scope="col">Disponível até</th>
-                <th scope="col">
-                  <span className="sr-only">Ações</span>
-                </th>
+    <Secao id="exportacoes" titulo="Arquivos gerados">
+      <p className="crm-nota">
+        Um arquivo por texto (variação). Cada link de download vale 15 minutos, uma vez, só para você.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="crm-tabela">
+          <thead>
+            <tr>
+              <th scope="col">Gerada</th>
+              <th scope="col">Linhas</th>
+              <th scope="col">Exceções</th>
+              <th scope="col">Arquivos</th>
+              <th scope="col">Disponível até</th>
+              <th scope="col">
+                <span className="sr-only">Ações</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {acao.exportacoes.map((e) => (
+              <tr key={e.id}>
+                <td>
+                  {dataHora(e.criadoEm)}
+                  <div className="crm-nota">{e.criadoPor}</div>
+                </td>
+                <td>{numero(e.linhas)}</td>
+                <td>{numero(e.excecoes)}</td>
+                <td>{e.arquivos}</td>
+                <td>
+                  {e.status === 'pronta' ? dataHora(e.expiraEm) : <span className="crm-selo">Arquivos removidos</span>}
+                </td>
+                <td className="flex flex-wrap justify-end gap-2">
+                  <Botao type="button" secundario onClick={() => setAberta(aberta === e.id ? null : e.id)}>
+                    {aberta === e.id ? 'Fechar' : 'Ver arquivos'}
+                  </Botao>
+                  {e.temFicha && (
+                    <Link className="crm-btn crm-btn--sec" href={`/acoes/${acao.id}/ficha?exportacao=${e.id}`}>
+                      Ficha de disparo
+                    </Link>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {acao.exportacoes.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    {dataHora(e.criadoEm)}
-                    <div className="crm-nota">{e.criadoPor}</div>
-                  </td>
-                  <td>{numero(e.linhas)}</td>
-                  <td>{numero(e.excecoes)}</td>
-                  <td>{e.arquivos}</td>
-                  <td>
-                    {e.status === 'pronta' ? (
-                      dataHora(e.expiraEm)
-                    ) : (
-                      <span className="crm-selo">Arquivos removidos</span>
-                    )}
-                  </td>
-                  <td className="flex flex-wrap justify-end gap-2">
-                    <Botao type="button" secundario onClick={() => setAberta(aberta === e.id ? null : e.id)}>
-                      Manifesto
-                    </Botao>
-                    {podeExportar && e.status === 'pronta' && (
-                      <Botao type="button" secundario onClick={() => void gerarLinks(e.id)}>
-                        Links
-                      </Botao>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {erro != null && <Erro erro={erro} />}
-      {Object.entries(links).map(([id, l]) => (
-        <div key={id} className="crm-card grid gap-2">
-          <strong>Links assinados · válidos até {dataHora(l.expiraEm)}</strong>
-          <p className="crm-nota">
-            Qualquer pessoa com o link baixa o arquivo até essa hora. Não compartilhe fora da operação.
-          </p>
-          <ul className="grid gap-2">
-            {[...l.arquivos, { ...l.excecoes, nome: `${l.excecoes.nome} (exceções)` }].map((a) => (
-              <li key={a.url} className="flex flex-wrap items-center gap-3">
-                <a className="crm-link crm-icone-texto" href={a.url}>
-                  <FileDown aria-hidden="true" size={16} strokeWidth={1.75} /> {a.nome}
-                </a>
-                <span className="crm-nota">
-                  {numero(a.linhas)} linhas · SHA-256 {a.sha256.slice(0, 12)}…
-                </span>
-                <button
-                  type="button"
-                  className="crm-link crm-icone-texto"
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(new URL(a.url, window.location.origin).toString())
-                  }
-                >
-                  <Copy aria-hidden="true" size={16} strokeWidth={1.75} /> Copiar link
-                </button>
-              </li>
             ))}
-          </ul>
-        </div>
-      ))}
+          </tbody>
+        </table>
+      </div>
       {aberta && (
         <Estados carga={detalhe}>
           {(d) =>
             d && (
-              <div className="crm-card grid gap-2">
+              <div className="crm-card grid gap-3">
                 <strong>
-                  Manifesto{' '}
-                  {d.manifesto.contagens.conferencia ? '· contagem conferida' : '· contagem NÃO confere'}
+                  {d.manifesto.contagens.conferencia ? 'Contagem conferida' : 'A contagem NÃO confere'}:{' '}
+                  {numero(d.manifesto.contagens.entradas)} contatos = {numero(d.manifesto.contagens.linhas)} linhas +{' '}
+                  {numero(d.manifesto.contagens.excecoes)} exceções
                 </strong>
-                <p className="crm-nota">
-                  {numero(d.manifesto.contagens.entradas)} contatos = {numero(d.manifesto.contagens.linhas)}{' '}
-                  linhas + {numero(d.manifesto.contagens.excecoes)} exceções
-                </p>
-                <ul className="grid gap-1">
-                  {[...d.arquivos, d.excecoes].map((a) => (
-                    <li key={a.sha256} className="crm-nota">
-                      {a.nome} · {numero(a.linhas)} linhas · {bytes(a.bytes)} · <code>{a.sha256}</code>
+                <ul className="grid gap-2">
+                  {d.arquivos.map((a, i) => (
+                    <li key={a.sha256} className="flex flex-wrap items-center gap-3">
+                      {podeExportar && a.disponivel && (
+                        <BotaoBaixar caminho={`/exportacoes/${d.id}/arquivos/${i}/link`}>Baixar</BotaoBaixar>
+                      )}
+                      <span className="crm-texto-quebra">
+                        {a.variacao && <span className="crm-selo">Variação {a.variacao}</span>} {a.nome}
+                      </span>
+                      <span className="crm-nota">
+                        {numero(a.linhas)} linhas · {bytes(a.bytes)}
+                      </span>
                     </li>
                   ))}
+                  <li className="flex flex-wrap items-center gap-3">
+                    {podeExportar && d.excecoes.disponivel && (
+                      <BotaoBaixar caminho={`/exportacoes/${d.id}/arquivos/excecoes/link`}>Baixar</BotaoBaixar>
+                    )}
+                    <span className="crm-texto-quebra">{d.excecoes.nome}</span>
+                    <span className="crm-nota">{numero(d.excecoes.linhas)} exceções (telefone e CPF mascarados)</span>
+                  </li>
                 </ul>
+                {!d.disponivel && (
+                  <p className="crm-nota">Os arquivos já foram removidos. Fica só o manifesto; gere uma nova exportação.</p>
+                )}
                 <details>
-                  <summary className="crm-link">Ver manifesto completo (JSON)</summary>
-                  <pre className="overflow-x-auto crm-nota">{JSON.stringify(d.manifesto, null, 2)}</pre>
+                  <summary className="crm-link">Detalhes técnicos (manifesto e SHA-256)</summary>
+                  <ul className="grid gap-1">
+                    {[...d.arquivos, d.excecoes].map((a) => (
+                      <li key={a.sha256} className="crm-nota crm-texto-quebra">
+                        {a.nome} · <code>{a.sha256}</code>
+                      </li>
+                    ))}
+                  </ul>
+                  <pre className="crm-nota crm-texto-quebra">{JSON.stringify(d.manifesto, null, 2)}</pre>
                 </details>
               </div>
             )
@@ -533,11 +531,85 @@ function Exportacoes({ acao }: { acao: DetalheAcao }) {
   );
 }
 
+function PainelResultados({ acao }: { acao: DetalheAcao }) {
+  const carga = useCarga(() => api<Resultados>(`/acoes/${acao.id}/resultados`), [acao.id, acao.retornos.length]);
+  // Só aparece depois do primeiro retorno: antes disso não há o que medir.
+  if (acao.retornos.length === 0) return null;
+  return (
+    <Secao id="resultados" titulo="Resultados por texto">
+      <Estados carga={carga}>
+        {(r) => {
+          const maior = Math.max(1, ...r.porVariacao.map((l) => l.enviados));
+          return (
+            <div className="grid gap-4">
+              <div className="overflow-x-auto">
+                <table className="crm-tabela">
+                  <thead>
+                    <tr>
+                      <th scope="col">Texto</th>
+                      <th scope="col">No arquivo</th>
+                      <th scope="col">Enviados</th>
+                      <th scope="col">Entregues</th>
+                      <th scope="col">Falhas</th>
+                      <th scope="col">Respostas</th>
+                      <th scope="col">Pediram para sair</th>
+                      <th scope="col">Taxa de entrega</th>
+                      <th scope="col">Custo real</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.porVariacao.map((l) => (
+                      <tr key={l.variacao}>
+                        <td>
+                          <span className="crm-selo">Variação {l.variacao}</span> {l.codModelo}
+                          <div className="crm-barra" aria-hidden="true">
+                            <span style={{ width: `${(l.entregues / maior) * 100}%` }} />
+                          </div>
+                        </td>
+                        <td>{numero(l.exportadas)}</td>
+                        <td>{numero(l.enviados)}</td>
+                        <td>{numero(l.entregues)}</td>
+                        <td>{numero(l.falhas)}</td>
+                        <td>{numero(l.respostas)}</td>
+                        <td>{numero(l.optOuts)}</td>
+                        <td>{l.taxaEntrega == null ? '—' : `${l.taxaEntrega.toLocaleString('pt-BR')}%`}</td>
+                        <td>{moeda(l.custoReal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th scope="row">Total</th>
+                      <td>{numero(r.total.exportadas)}</td>
+                      <td>{numero(r.total.enviados)}</td>
+                      <td>{numero(r.total.entregues)}</td>
+                      <td>{numero(r.total.falhas)}</td>
+                      <td>{numero(r.total.respostas)}</td>
+                      <td>{numero(r.total.optOuts)}</td>
+                      <td>{r.total.taxaEntrega == null ? '—' : `${r.total.taxaEntrega.toLocaleString('pt-BR')}%`}</td>
+                      <td>{moeda(r.total.custoReal)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              <p className="crm-nota crm-icone-texto">
+                <ChartColumn aria-hidden="true" size={16} strokeWidth={1.75} />
+                Custo real = enviados × {moeda(r.precoSms)} por SMS.
+                {r.foraDoMailing > 0 && ` ${numero(r.foraDoMailing)} linha(s) do retorno não eram desta ação e ficaram fora da conta.`}
+              </p>
+            </div>
+          );
+        }}
+      </Estados>
+    </Secao>
+  );
+}
+
 function Retorno({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => void }) {
   const pode = usePode('criar_acao');
   const d = useDisparo(acao, 'retorno', recarregar);
   const [arquivo, setArquivo] = useState<File | null>(null);
-  const [colunas, setColunas] = useState({ colunaTelefone: '', colunaStatus: '', colunaResposta: '' });
+  const [colunas, setColunas] = useState({ colunaTelefone: '', colunaStatus: '', colunaResposta: '', colunaCpf: '' });
 
   function enviar(e: FormEvent) {
     e.preventDefault();
@@ -549,17 +621,18 @@ function Retorno({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => vo
   }
 
   return (
-    <Secao id="retorno" titulo="Retorno da plataforma">
+    <Secao id="retorno" titulo="Retorno do Kolmeya">
       <p className="crm-nota">
-        Entregue, não entregue, número inválido, clique e respostas. “SAIR” e afins entram na lista de
-        supressão e bloqueiam o contato em todas as ações. O arquivo é apagado depois de processado.
+        Suba o relatório “Disparos” baixado do Kolmeya (ou outro CSV com telefone e status). “SAIR” e afins entram
+        na lista de supressão e geram o arquivo de blacklist para subir no Kolmeya. O arquivo enviado é apagado
+        depois de processado.
       </p>
       {pode && (
-        <form className="grid gap-3 md:grid-cols-4 md:items-end" onSubmit={enviar}>
+        <form className="grid gap-3 md:grid-cols-3 md:items-end" onSubmit={enviar}>
           <Entrada
-            rotulo="Arquivo (CSV ou XLSX)"
+            rotulo="Relatório (CSV, TXT ou XLSX)"
             type="file"
-            accept=".csv,.xlsx,text/csv"
+            accept=".csv,.txt,.xlsx,text/csv,text/plain"
             onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
             required
           />
@@ -581,6 +654,12 @@ function Retorno({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => vo
             onChange={(e) => setColunas({ ...colunas, colunaResposta: e.target.value })}
             placeholder="detecta sozinho"
           />
+          <Entrada
+            rotulo="Coluna do CPF (opcional)"
+            value={colunas.colunaCpf}
+            onChange={(e) => setColunas({ ...colunas, colunaCpf: e.target.value })}
+            placeholder="detecta sozinho"
+          />
           <Botao ocupado={d.rodando} disabled={!arquivo}>
             Importar retorno
           </Botao>
@@ -589,11 +668,11 @@ function Retorno({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => vo
       {d.job && <ProgressoJob job={d.job} />}
       {d.erro != null && <Erro erro={d.erro} />}
       {acao.retornos.length === 0 ? (
-        <Vazio compacto icone={FileUp} titulo="Nenhum retorno importado" acao={null}>
-          {pode
-            ? 'Envie o arquivo de retorno que a plataforma devolve depois do disparo.'
-            : 'Um Analista importa o retorno da plataforma.'}
-        </Vazio>
+        !pode && (
+          <Vazio compacto icone={FileUp} titulo="Nenhum retorno importado" acao={null}>
+            Um Analista importa o relatório do Kolmeya.
+          </Vazio>
+        )
       ) : (
         <div className="overflow-x-auto">
           <table className="crm-tabela">
@@ -609,14 +688,18 @@ function Retorno({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => vo
                   </th>
                 ))}
                 <th scope="col">Opt-outs novos</th>
+                <th scope="col">
+                  <span className="sr-only">Blacklist</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {acao.retornos.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    {r.nomeArquivo}
+                    <span className="crm-texto-quebra">{r.nomeArquivo}</span>
                     <div className="crm-nota">{dataHora(r.criadoEm)}</div>
+                    {r.resumo && <AvisosRetorno resumo={r.resumo} />}
                   </td>
                   {r.resumo ? (
                     <>
@@ -634,9 +717,16 @@ function Retorno({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => vo
                         <td key={e}>{numero((r.resumo as ResumoRetorno).porEvento[e] ?? 0)}</td>
                       ))}
                       <td>{numero(r.resumo.optOutsNovos)}</td>
+                      <td>
+                        {r.blacklist?.disponivel && (
+                          <BotaoBaixar caminho={`/retornos/${r.id}/blacklist/link`}>
+                            Blacklist ({numero(r.blacklist.linhas)})
+                          </BotaoBaixar>
+                        )}
+                      </td>
                     </>
                   ) : (
-                    <td colSpan={8} className="crm-nota">
+                    <td colSpan={9} className="crm-nota">
                       Processando…
                     </td>
                   )}
@@ -647,6 +737,23 @@ function Retorno({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => vo
         </div>
       )}
     </Secao>
+  );
+}
+
+/** Item 5: mostra o que não foi reconhecido em vez de esconder. */
+function AvisosRetorno({ resumo }: { resumo: ResumoRetorno }) {
+  const desconhecidos = Object.entries(resumo.statusNaoReconhecidos ?? {});
+  if (!desconhecidos.length && !resumo.cpfDivergente && !resumo.foraDoMailing) return null;
+  return (
+    <ul className="crm-nota grid gap-1">
+      {desconhecidos.length > 0 && (
+        <li className="text-estado-atencao-texto">
+          Status não reconhecidos: {desconhecidos.map(([v, n]) => `“${v}” (${numero(n)})`).join(', ')}
+        </li>
+      )}
+      {(resumo.cpfDivergente ?? 0) > 0 && <li>{numero(resumo.cpfDivergente)} com CPF diferente do enviado</li>}
+      {resumo.foraDoMailing > 0 && <li>{numero(resumo.foraDoMailing)} telefone(s) fora do arquivo desta ação</li>}
+    </ul>
   );
 }
 
@@ -663,6 +770,9 @@ function Editar({ acao, aoSalvar }: { acao: DetalheAcao; aoSalvar: () => void })
     estratificarPor: acao.estratificarPor,
     dataLimite: acao.dataLimite,
     link: acao.link,
+    dataDisparo: acao.dataDisparo,
+    horaInicio: acao.horaInicio,
+    modoLote: acao.modoLote,
   };
   return (
     <details id="editar" className="crm-secao">
@@ -698,7 +808,11 @@ export default function Acao() {
             style={corCredor({ tipo: 'credor', cores: acao.credor.cores })}
             aria-hidden="true"
           />
-          <Cabecalho sobrelinha={`Ação · ${ROTULO_STATUS_ACAO[acao.status]}`} titulo="" destaque={acao.nome}>
+          <Cabecalho
+            sobrelinha={`Ação ${acao.codigo} · ${ROTULO_STATUS_ACAO[acao.status]}`}
+            titulo=""
+            destaque={acao.nome}
+          >
             <Link className="crm-btn crm-btn--sec" href="/acoes">
               Voltar
             </Link>
@@ -733,6 +847,7 @@ export default function Acao() {
               {acao.regraTelefone === 'todos_celulares' ? ` (até ${acao.maxTelefones})` : ''} · janela{' '}
               {acao.credor.janelaTexto}
               {acao.dataLimite ? ` · data limite ${data(acao.dataLimite)}` : ''}
+              {acao.dataDisparo && acao.horaInicio ? ` · início ${data(acao.dataDisparo)} às ${acao.horaInicio}` : ''}
               {acao.credor.autorizadoAte ? ` · marca autorizada até ${data(acao.credor.autorizadoAte)}` : ''}
             </span>
           </div>
@@ -742,6 +857,7 @@ export default function Acao() {
           <LoteEExportacao acao={acao} recarregar={recarregar} />
           <Exportacoes acao={acao} />
           <Retorno acao={acao} recarregar={recarregar} />
+          <PainelResultados acao={acao} />
           {podeCriar && acao.status !== 'arquivada' && <Editar acao={acao} aoSalvar={recarregar} />}
         </>
       )}

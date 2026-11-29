@@ -1,6 +1,6 @@
 'use client';
 // Doc 04 §5/§7/§8.1: gera variações (IA só com placeholders), valida por código e salva com código obrigatório.
-import { Fase, Objetivo, ROTULO_FASE, ROTULO_OBJETIVO, TOM_FASE } from '@crm/contracts';
+import { Fase, Objetivo, objetivoCombinaComFase, ROTULO_FASE, ROTULO_OBJETIVO, TOM_FASE } from '@crm/contracts';
 import { transliterarPtBr } from '@crm/sms-counter';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -38,7 +38,7 @@ function useValidacaoServidor(
 ) {
   const [v, setV] = useState<Validacao | null>(inicial);
   useEffect(() => {
-    if (!texto.trim() || !contexto.brandKitId) return setV(null);
+    if (!texto.trim() || !contexto.brandKitId || !contexto.fase) return setV(null);
     const t = setTimeout(() => {
       api<{ validacao: Validacao; valoresPiorCaso: Record<string, string> | null }>('/fraseologias/validar', { corpo: { ...contexto, texto } })
         .then((r) => {
@@ -136,11 +136,21 @@ function CartaoVariacao({
   );
 }
 
+/** Contexto vindo do assistente da ação (?brandKitId=…&fase=…). Nada vem pré-selecionado sem isso (item 8). */
+function daUrl(): { brandKitId: string; fase: Fase | '' } {
+  if (typeof window === 'undefined') return { brandKitId: '', fase: '' };
+  const q = new URLSearchParams(window.location.search);
+  const fase = Fase.safeParse(q.get('fase'));
+  return { brandKitId: q.get('brandKitId') ?? '', fase: fase.success ? fase.data : '' };
+}
+
 function Estudio({ kits }: { kits: KitResumo[] }) {
-  const ativos = kits.filter((k) => !k.arquivado);
-  const [brandKitId, setBrandKitId] = useState(ativos.find((k) => k.tipo === 'credor')?.id ?? ativos[0]?.id ?? '');
-  const [fase, setFase] = useState<Fase>('atraso');
-  const [objetivo, setObjetivo] = useState<Objetivo>('oferta_desconto');
+  // Item 20: só carteiras (kits de credor); o kit da assessoria não gera texto de cobrança.
+  const ativos = kits.filter((k) => !k.arquivado && k.tipo === 'credor');
+  const [inicial] = useState(daUrl);
+  const [brandKitId, setBrandKitId] = useState(ativos.some((k) => k.id === inicial.brandKitId) ? inicial.brandKitId : '');
+  const [fase, setFase] = useState<Fase | ''>(inicial.fase);
+  const [objetivo, setObjetivo] = useState<Objetivo | ''>('');
   const [segmentoId, setSegmentoId] = useState('');
   const segmentos = useCarga(() => api<{ id: string; nome: string }[]>('/segmentos'), []);
   const [variacoes, setVariacoes] = useState<Variacao[]>([]);
@@ -151,7 +161,12 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
   const kit = ativos.find((k) => k.id === brandKitId);
-  const contexto = useMemo(() => ({ brandKitId, fase, objetivo, segmentoId: segmentoId || null }), [brandKitId, fase, objetivo, segmentoId]);
+  // Os campos obrigatórios começam vazios; os botões só liberam quando tudo foi escolhido.
+  const contexto = useMemo(
+    () => ({ brandKitId, fase: fase as Fase, objetivo: objetivo as Objetivo, segmentoId: segmentoId || null }),
+    [brandKitId, fase, objetivo, segmentoId],
+  );
+  const pronto = Boolean(brandKitId && fase && objetivo);
 
   async function gerar() {
     setOcupado(true);
@@ -170,7 +185,9 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
   }
 
   async function manual() {
-    const { codigo } = await api<{ codigo: string }>(`/fraseologias/codigo-sugerido?fase=${fase}`).catch(() => ({ codigo: '' }));
+    const { codigo } = await api<{ codigo: string }>(`/fraseologias/codigo-sugerido?fase=${fase}&brandKitId=${brandKitId}`).catch(() => ({
+      codigo: '',
+    }));
     setVariacoes([...variacoes, { texto: '', codigo, origem: 'manual', validacao: null }]);
     setSelecionada(variacoes.length);
   }
@@ -181,22 +198,40 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
     <div className="grid gap-6 lg:grid-cols-[1fr_340px] items-start">
       <div className="grid gap-4">
         <section className="crm-card grid gap-3 md:grid-cols-2">
-          <Selecao rotulo="Brand Kit (credor)" value={brandKitId} onChange={(e) => setBrandKitId(e.target.value)}>
+          <Selecao rotulo="Credor" value={brandKitId} onChange={(e) => setBrandKitId(e.target.value)} required>
+            <option value="">Escolha…</option>
             {ativos.map((k) => (
               <option key={k.id} value={k.id}>
                 {k.nome}
-                {k.tipo === 'tenant' ? ' (assessoria)' : ''}
               </option>
             ))}
           </Selecao>
-          <Selecao rotulo="Fase da régua" value={fase} onChange={(e) => setFase(e.target.value as Fase)} ajuda={TOM_FASE[fase]}>
+          <Selecao
+            rotulo="Fase da régua"
+            value={fase}
+            onChange={(e) => setFase(e.target.value as Fase | '')}
+            ajuda={fase ? `Tom: ${TOM_FASE[fase]}` : undefined}
+            required
+          >
+            <option value="">Escolha…</option>
             {Fase.options.map((f) => (
               <option key={f} value={f}>
                 {ROTULO_FASE[f]}
               </option>
             ))}
           </Selecao>
-          <Selecao rotulo="Objetivo" value={objetivo} onChange={(e) => setObjetivo(e.target.value as Objetivo)}>
+          <Selecao
+            rotulo="Objetivo"
+            value={objetivo}
+            onChange={(e) => setObjetivo(e.target.value as Objetivo | '')}
+            required
+            ajuda={
+              fase && objetivo && !objetivoCombinaComFase(objetivo, fase)
+                ? `Atenção: “${ROTULO_OBJETIVO[objetivo]}” não combina com a fase ${ROTULO_FASE[fase]}.`
+                : undefined
+            }
+          >
+            <option value="">Escolha…</option>
             {Objetivo.options.map((o) => (
               <option key={o} value={o}>
                 {ROTULO_OBJETIVO[o]}
@@ -212,13 +247,17 @@ function Estudio({ kits }: { kits: KitResumo[] }) {
             ))}
           </Selecao>
           <div className="md:col-span-2 flex flex-wrap gap-2">
-            <Botao type="button" ocupado={ocupado} disabled={!brandKitId} onClick={() => void gerar()}>
+            <Botao type="button" ocupado={ocupado} disabled={!pronto} onClick={() => void gerar()}>
               Gerar variações
             </Botao>
-            <Botao type="button" secundario disabled={!brandKitId} onClick={() => void manual()}>
+            <Botao type="button" secundario disabled={!pronto} onClick={() => void manual()}>
               Escrever à mão
             </Botao>
           </div>
+          <p className="md:col-span-2 crm-nota">
+            Depois de salvar, envie para aprovação: outra pessoa da equipe precisa aprovar o texto antes de ele entrar numa
+            ação.
+          </p>
           <p className="md:col-span-2 crm-nota">A IA recebe só o contexto da marca e marcadores como {'{primeiro_nome}'}: nenhum dado de cliente sai da plataforma.</p>
         </section>
 
@@ -261,10 +300,10 @@ export default function PaginaNovaFraseologia() {
   if (!pode) return <SemPermissao oQue="criar textos" />;
   return (
     <>
-      <Cabecalho sobrelinha="Fraseologia · SMS" titulo="Novo texto">
+      <Cabecalho sobrelinha="Textos · SMS" titulo="Novo texto">
         <p className="crm-nota">
           <Link href="/fraseologia" className="crm-link">
-            ← Biblioteca
+            Voltar para a biblioteca
           </Link>{' '}
           · Contagem no pior caso feita por código: 1 SMS = 160 caracteres GSM-7, sem acento.
         </p>

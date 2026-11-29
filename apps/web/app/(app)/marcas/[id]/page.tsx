@@ -100,6 +100,7 @@ function Identidade({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolea
             statusMarca: f.statusMarca,
             observacao: nulo(f.observacao),
             janelaDisparo: janela,
+            prefixoCodigo: kit.tipo === 'credor' ? nulo(f.prefixoCodigo ?? null)?.toUpperCase() ?? null : null,
           },
         }),
       'Brand Kit salvo.',
@@ -111,6 +112,16 @@ function Identidade({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolea
       <form onSubmit={salvar} className="grid gap-3">
         <fieldset disabled={!pode} className="grid gap-3 md:grid-cols-2">
           <Entrada rotulo="Nome" value={f.nome} onChange={(e) => mudar({ nome: e.target.value })} required />
+          {kit.tipo === 'credor' && (
+            <Entrada
+              rotulo="Prefixo da carteira no código do texto"
+              value={f.prefixoCodigo ?? ''}
+              onChange={(e) => mudar({ prefixoCodigo: e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) })}
+              maxLength={3}
+              placeholder="Ex.: S, C, AR, TW"
+              ajuda={`De 1 a 3 letras, único na empresa. Os códigos ficam ${f.prefixoCodigo || 'S'}-ATR-01, ${f.prefixoCodigo || 'S'}-ATR-02…`}
+            />
+          )}
           <Selecao rotulo="Status do kit" value={f.statusMarca} onChange={(e) => mudar({ statusMarca: e.target.value as StatusMarca })}>
             {Object.entries(ROTULO_STATUS_MARCA).map(([v, r]) => (
               <option key={v} value={v}>
@@ -461,7 +472,7 @@ function Canais({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; a
     <Secao titulo="Canais oficiais" ajuda="Links, WhatsApp e telefones que podem aparecer nas mensagens, com fonte e validade.">
       {kit.canais.length === 0 && (
         <Vazio compacto icone={Smartphone} titulo="Nenhum canal oficial" acao={pode ? <a href={`#canal-${kit.id}`} className="crm-btn crm-btn--sec">Cadastrar canal</a> : null}>
-          WhatsApps vigentes entram no rodízio do mailing (DF-06).
+          WhatsApps vigentes entram no rodízio do arquivo de disparo.
         </Vazio>
       )}
       {kit.canais.length > 0 && (
@@ -621,7 +632,7 @@ export default function PaginaKit({ params }: { params: Promise<{ id: string }> 
   );
 }
 
-// ---------- Janela de disparo (DF-07) ----------
+// ---------- Janela de disparo ----------
 
 function JanelaDisparo({ janela, pode, aoMudar }: { janela: FaixaJanela[]; pode: boolean; aoMudar: (j: FaixaJanela[]) => void }) {
   const usados = new Set(janela.flatMap((f) => f.dias));
@@ -629,7 +640,7 @@ function JanelaDisparo({ janela, pode, aoMudar }: { janela: FaixaJanela[]; pode:
   const livres = [1, 2, 3, 4, 5, 6, 7].filter((d) => !usados.has(d));
   return (
     <fieldset disabled={!pode} className="grid gap-2">
-      <legend className="crm-rotulo">Janela de disparo (DF-07)</legend>
+      <legend className="crm-rotulo">Janela de disparo</legend>
       <p className="crm-nota">Horário permitido para enviar. Vai no manifesto e pode virar coluna do mailing. Atual: {descreverJanela(janela)}.</p>
       {janela.length === 0 && (
         <Vazio

@@ -70,7 +70,7 @@ function Formulario({ conexoes }: { conexoes: ConexaoPublica[] }) {
         </div>
       </section>
       <section className="crm-secao" aria-label="Definição">
-        <EditorDefinicao key={conexaoId} tipo={conexao.tipo} colunasIniciais={conexao.tipo === 'arquivo' ? (conexao.colunas ?? []) : []} valor={definicao} aoMudar={setDefinicao} aoValidar={setSqlValido} />
+        <EditorDefinicao key={conexaoId} tipo={conexao.tipo} colunasIniciais={conexao.tipo === 'arquivo' ? (conexao.colunas ?? []) : []} valor={definicao} aoMudar={setDefinicao} aoValidar={setSqlValido} modelo={(conexao.modeloMapeamento as Definicao['mapeamento'] | null | undefined) ?? null} />
       </section>
       {erro != null && <ErroDetalhado erro={erro} />}
       <div className="flex gap-4">

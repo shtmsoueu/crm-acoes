@@ -51,7 +51,7 @@ export const CANAIS_SEMENTE: Record<
   string,
   { tipo: 'link' | 'whatsapp' | 'telefone' | '0800' | 'app'; valor: string }[]
 > = {};
-export const FONTE_CANAL_SEMENTE = 'Ficha de marca M2 · a confirmar';
+export const FONTE_CANAL_SEMENTE = 'Ficha de marca do credor · a confirmar';
 
 /**
  * DF-07: janela de disparo conhecida (exemplo do ROD para a ARC4: seg–sex 8h–20h, sáb 8h–14h).

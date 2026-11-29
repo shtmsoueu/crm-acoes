@@ -33,7 +33,7 @@ export default function PaginaBiblioteca() {
       <section className="crm-card grid gap-3 md:grid-cols-5">
         <Selecao rotulo="Credor" value={f.brandKitId} onChange={(e) => setF({ ...f, brandKitId: e.target.value })}>
           <option value="">Todos</option>
-          {(kits.dados ?? []).map((k) => (
+          {(kits.dados ?? []).filter((k) => k.tipo === 'credor').map((k) => (
             <option key={k.id} value={k.id}>
               {k.nome}
             </option>
@@ -85,45 +85,51 @@ export default function PaginaBiblioteca() {
         }
       >
         {(itens) => (
-          <div className="overflow-x-auto">
-            <table className="crm-tabela">
-              <thead>
-                <tr>
-                  <th scope="col">Código</th>
-                  <th scope="col">Credor</th>
-                  <th scope="col">Fase</th>
-                  <th scope="col">Objetivo</th>
-                  <th scope="col">Texto</th>
-                  <th scope="col">Validador</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {itens.map((x) => (
-                  <tr key={x.id}>
-                    <td>
-                      <Link href={`/fraseologia/${x.id}`} className="crm-link">
-                        {x.codigo}
-                      </Link>
-                      <span className="crm-nota"> v{x.versao}</span>
-                    </td>
-                    <td>{x.brandKitNome}</td>
-                    <td>
+          // Item 18: 4 colunas, texto quebrando dentro da célula: sem rolagem horizontal.
+          <table className="crm-tabela w-full table-fixed">
+            <colgroup>
+              <col className="w-[170px]" />
+              <col />
+              <col className="w-[170px]" />
+              <col className="w-[150px]" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Texto</th>
+                <th scope="col">Credor e fase</th>
+                <th scope="col">Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {itens.map((x) => (
+                <tr key={x.id}>
+                  <td className="crm-texto-quebra">
+                    <Link href={`/fraseologia/${x.id}`} className="crm-link">
+                      {x.codigo}
+                    </Link>
+                    <span className="crm-nota"> v{x.versao}</span>
+                  </td>
+                  <td className="crm-texto-quebra">
+                    {x.texto}
+                    <div className="crm-nota">{ROTULO_OBJETIVO[x.objetivo]}</div>
+                  </td>
+                  <td className="crm-texto-quebra">
+                    {x.brandKitNome}
+                    <div>
                       <span className={classeFase(x.fase)}>{ROTULO_FASE[x.fase]}</span>
-                    </td>
-                    <td>{ROTULO_OBJETIVO[x.objetivo]}</td>
-                    <td className="max-w-[420px]">{x.texto}</td>
-                    <td>
+                    </div>
+                  </td>
+                  <td>
+                    <span className={classeStatusFraseologia(x.status)}>{ROTULO_STATUS_FRASEOLOGIA[x.status]}</span>
+                    <div>
                       <span className={classeValidacao(x.validacao)}>{rotuloValidacao(x.validacao)}</span>
-                    </td>
-                    <td>
-                      <span className={classeStatusFraseologia(x.status)}>{ROTULO_STATUS_FRASEOLOGIA[x.status]}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </Estados>
     </>

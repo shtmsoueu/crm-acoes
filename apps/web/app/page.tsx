@@ -44,7 +44,7 @@ export default async function Inicio() {
         </div>
         <section className="crm-secao" aria-labelledby="titulo-saude">
           <h2 id="titulo-saude" className="crm-h2">
-            Web → API → Banco
+            Web, API e banco
           </h2>
           <div className="crm-grade-indicadores">
             <Indicador titulo="Web" status="ok" detalhe="Next.js respondendo" />

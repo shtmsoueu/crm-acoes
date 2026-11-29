@@ -48,7 +48,7 @@ export const ROTULO_CAMPO: Record<CampoEscalar, string> = {
   valor_divida: 'Valor da dívida',
   valor_proposta: 'Valor da proposta',
   link_negociacao: 'Link de negociação',
-  banco_origem: 'Banco de origem (DF-08)',
+  banco_origem: 'Banco de origem',
 };
 
 export const ROTULO_FLAG: Record<FlagLead, string> = {

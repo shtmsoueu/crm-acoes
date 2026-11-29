@@ -96,7 +96,7 @@ function Editor({ inicial, podeEditar, aoSalvar }: { inicial: Banco[]; podeEdita
                       disabled={!podeEditar || proibido}
                       onChange={(e) => mudar(i, { exibirNome: e.target.checked })}
                     />
-                    {proibido && <span className="crm-nota"> nunca (DC-03)</span>}
+                    {proibido && <span className="crm-nota"> nunca</span>}
                   </td>
                   {podeEditar && (
                     <td>
@@ -132,7 +132,7 @@ export default function BancosOrigem() {
   const carga = useCarga(() => api<Banco[]>('/bancos-origem'), []);
   return (
     <>
-      <Cabecalho sobrelinha="Dados · DF-08" titulo="Bancos de" destaque="origem" />
+      <Cabecalho sobrelinha="Configurações" titulo="Bancos de" destaque="origem" />
       <Aviso>
         O campo <b>banco_origem</b> do lead traz o código da carteira. Aqui você diz qual nome pode aparecer na mensagem. <b>GERAL</b> e <b>DESENROLA</b> nunca exibem nome.
       </Aviso>

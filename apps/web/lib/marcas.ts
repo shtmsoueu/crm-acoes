@@ -42,6 +42,8 @@ export interface KitResumo {
   statusMarca: StatusMarca;
   observacao: string | null;
   janelaDisparo: FaixaJanela[];
+  /** Prefixo da carteira no Cod_Modelo (S, C, AR, AT, B, TW). */
+  prefixoCodigo: string | null;
   arquivado: boolean;
   situacao: Situacao;
   liberacao: Liberacao;

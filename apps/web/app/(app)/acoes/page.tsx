@@ -20,7 +20,7 @@ export default function Acoes() {
       <Cabecalho sobrelinha="Operação" titulo="Ações" destaque="de cobrança">
         {podeCriar && (
           <Link href="/acoes/nova" className="crm-btn">
-            Nova ação →
+            Nova ação
           </Link>
         )}
       </Cabecalho>
@@ -34,17 +34,11 @@ export default function Acoes() {
           vazio={
             <Vazio
               icone={Megaphone}
-              titulo="Nenhuma ação ainda"
-              acao={
-                podeCriar ? (
-                  <Link href="/acoes/nova" className="crm-btn">
-                    Nova ação →
-                  </Link>
-                ) : null
-              }
+              titulo={arquivadas ? 'Nenhuma ação arquivada' : 'Nenhuma ação ainda'}
+              acao={null}
             >
               {podeCriar
-                ? 'A ação junta credor, fase da régua, público, textos aprovados e o perfil da plataforma, e gera o mailing.'
+                ? 'Use “Nova ação” acima: em 4 passos você escolhe o público, os textos e o horário, e baixa o arquivo para o Kolmeya.'
                 : 'Quando um Analista criar ações, elas aparecem aqui.'}
             </Vazio>
           }
@@ -70,7 +64,9 @@ export default function Acoes() {
                         <Link className="crm-link" href={`/acoes/${a.id}`}>
                           {a.nome}
                         </Link>
-                        <div className="crm-nota">{a.segmento}</div>
+                        <div className="crm-nota">
+                          {a.codigo} · {a.segmento}
+                        </div>
                       </td>
                       <td>
                         <span className={classeFase(a.fase)}>{ROTULO_FASE[a.fase]}</span>

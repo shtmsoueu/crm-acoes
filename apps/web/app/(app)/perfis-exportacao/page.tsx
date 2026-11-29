@@ -1,6 +1,5 @@
 'use client';
-// Perfis de exportação (doc 05 §2): o layout de cada plataforma de disparo, sem programar uma por uma.
-// TODO(confirmar-doc-oficial): perfis prontos por plataforma dependem do nome e de um arquivo-modelo de cada uma.
+// Formatos de arquivo (perfis de exportação). Os três do Kolmeya são fixos (item 22): só leitura, duplicáveis.
 import {
   CampoMailing,
   ROTULO_CAMPO_MAILING,
@@ -9,7 +8,7 @@ import {
   type PerfilExportacaoEntrada,
 } from '@crm/contracts';
 import { SlidersHorizontal } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { Botao, Caixa, Entrada, Selecao } from '@/app/_ui/campos';
 import { Erro, Estados, Sucesso, useCarga, Vazio } from '@/app/_ui/estados';
@@ -37,7 +36,9 @@ const NOVO: Valores = {
   formatoTelefone: 'ddi',
   modoMensagem: 'mesclada',
   limiteLinhas: 50_000,
-  nomeArquivo: '{credor}_{acao}_{data}_{parte}',
+  limiteBytes: null,
+  semAspas: false,
+  nomeArquivo: '{credor}_{acao}_{data}_{seq}',
 };
 
 const ROTULO_DELIMITADOR: Record<string, string> = {
@@ -69,6 +70,8 @@ function Formulario({
   const [erro, setErro] = useState<unknown>(null);
   const [ok, setOk] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  // Item 7: o estado do React demora um quadro; o ref barra o segundo clique antes disso.
+  const enviando = useRef(false);
   const mudar = (p: Partial<Valores>) => setV({ ...v, ...p });
   const mudarColuna = (i: number, p: Partial<Valores['colunas'][number]>) =>
     mudar({ colunas: v.colunas.map((c, j) => (j === i ? { ...c, ...p } : c)) });
@@ -76,6 +79,8 @@ function Formulario({
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
+    if (enviando.current) return;
+    enviando.current = true;
     setOcupado(true);
     setErro(null);
     setOk(false);
@@ -94,6 +99,7 @@ function Formulario({
     } catch (x) {
       setErro(x);
     } finally {
+      enviando.current = false;
       setOcupado(false);
     }
   }
@@ -165,7 +171,7 @@ function Formulario({
           rotulo="Linhas por arquivo"
           type="number"
           min={100}
-          max={1_000_000}
+          max={5_000_000}
           value={v.limiteLinhas}
           onChange={(e) => mudar({ limiteLinhas: Number(e.target.value) })}
           erro={campos.limiteLinhas}
@@ -174,7 +180,7 @@ function Formulario({
           rotulo="Nome do arquivo"
           value={v.nomeArquivo}
           onChange={(e) => mudar({ nomeArquivo: e.target.value })}
-          ajuda="Variáveis: {credor} {acao} {data} {parte}"
+          ajuda="Variáveis: {codacao} {carteira} {fase} {codmodelo} {credor} {acao} {data} {seq}"
           erro={campos.nomeArquivo}
         />
       </div>
@@ -182,6 +188,11 @@ function Formulario({
         rotulo="Primeira linha com o nome das colunas"
         checked={v.cabecalho}
         onChange={(e) => mudar({ cabecalho: e.target.checked })}
+      />
+      <Caixa
+        rotulo="Mensagem com o delimitador ou aspas vira exceção (para plataformas que não leem aspas)"
+        checked={v.semAspas}
+        onChange={(e) => mudar({ semAspas: e.target.checked })}
       />
 
       <fieldset className="grid gap-2">
@@ -259,10 +270,10 @@ export default function Perfis() {
 
   return (
     <>
-      <Cabecalho sobrelinha="Mailing" titulo="Perfis de" destaque="exportação" />
+      <Cabecalho sobrelinha="Configurações" titulo="Formatos de" destaque="arquivo" />
       <p className="crm-nota">
-        Todo perfil leva telefone, mensagem e Cod_Modelo (DF-02). O arquivo é dividido em partes no limite de
-        linhas.
+        Todo formato leva telefone, mensagem e o código do texto (Cod_Modelo, na coluna ou no nome do arquivo). Sai
+        um arquivo por texto, dividido em partes no limite de linhas.
       </p>
       {pode && (
         <section id="novo-perfil" className="crm-secao" aria-labelledby="titulo-novo-perfil">
@@ -313,8 +324,13 @@ export default function Perfis() {
                   <div key={p.id} className="crm-card flex flex-wrap items-center justify-between gap-3">
                     <div className="grid gap-1">
                       <strong>
-                        {p.nome} <span className="crm-nota">· {p.plataforma}</span>
+                        {p.nome} <span className="crm-nota">· {p.plataforma}</span>{' '}
+                        {p.sistema && <span className="crm-selo">Fixo do sistema</span>}{' '}
+                        {p.padrao && <span className="crm-selo">Padrão</span>}
                       </strong>
+                      {p.aguardandoExemplo && (
+                        <span className="crm-nota text-estado-atencao-texto">A confirmar com um arquivo de exemplo do Kolmeya.</span>
+                      )}
                       <span className="crm-nota">
                         {p.formato.toUpperCase()} · {ROTULO_DELIMITADOR[p.delimitador]} ·{' '}
                         {p.codificacao === 'utf8' ? 'UTF-8' : 'Latin-1'} · telefone{' '}
@@ -323,7 +339,25 @@ export default function Perfis() {
                       </span>
                       <span className="crm-nota">Colunas: {p.colunas.map((c) => c.titulo).join(' · ')}</span>
                     </div>
-                    {pode && (
+                    {pode && p.sistema && (
+                      <Botao
+                        type="button"
+                        secundario
+                        onClick={async () => {
+                          setErro(null);
+                          try {
+                            const copia = await api<Perfil>(`/perfis-exportacao/${p.id}/duplicar`, { metodo: 'POST' });
+                            await carga.recarregar();
+                            setEditando(copia.id);
+                          } catch (e) {
+                            setErro(e);
+                          }
+                        }}
+                      >
+                        Duplicar para editar
+                      </Botao>
+                    )}
+                    {pode && !p.sistema && (
                       <div className="flex gap-2">
                         <Botao type="button" secundario onClick={() => setEditando(p.id)}>
                           Editar
