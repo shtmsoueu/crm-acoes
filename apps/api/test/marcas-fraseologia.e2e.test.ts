@@ -103,6 +103,60 @@ describe('Brand Kits iniciais (doc 03 §6.1)', () => {
     );
   });
 
+  it('item 10: canais das fichas de marca entram "a confirmar", com o arquivo como fonte', async () => {
+    const serasa = (await get(`/v1/marcas/${kit('credor:serasa').id}`).expect(200)).body;
+    expect(serasa.canais).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          tipo: 'whatsapp',
+          valor: '(11) 99575-2096',
+          fonte: 'Identidades_Visuais_Projeto.pdf, Brandbook_Comunicacao_Cobranca.pdf',
+          conferido: false,
+          vigente: true,
+        }),
+        expect.objectContaining({ tipo: 'telefone', valor: '3003 6300', conferido: false }),
+      ]),
+    );
+    const carrefour = (await get(`/v1/marcas/${kit('credor:carrefour').id}`).expect(200)).body;
+    expect(carrefour.canais.filter((c: { tipo: string }) => c.tipo === 'whatsapp')).toHaveLength(6);
+    // TW Capital não tem ficha de marca: nenhum canal.
+    expect((await get(`/v1/marcas/${kit('credor:twcapital').id}`).expect(200)).body.canais).toEqual([]);
+    expect(
+      [serasa, carrefour].every((k) => k.canais.every((c: { conferido: boolean }) => c.conferido === false)),
+    ).toBe(true);
+  });
+
+  it('item 10: conferir o canal no site oficial; encerrado não volta e nada duplica', async () => {
+    const id = kit('credor:arc4').id;
+    const antes = (await get(`/v1/marcas/${id}`).expect(200)).body.canais as {
+      id: string;
+      tipo: string;
+      valor: string;
+    }[];
+    const zap = antes.find((c) => c.tipo === 'whatsapp')!;
+    await post(`/v1/marcas/${id}/canais/${zap.id}/conferir`, {}, analista).expect(403);
+    const r = await post(`/v1/marcas/${id}/canais/${zap.id}/conferir`, {}).expect(200);
+    expect(r.body.canais.find((c: { id: string }) => c.id === zap.id)).toMatchObject({
+      conferido: true,
+      conferidoEm: expect.any(String),
+    });
+    await post(`/v1/marcas/${id}/canais/${zap.id}/conferir`, {}).expect(404);
+
+    // Outra empresa não enxerga nem confere o canal (RLS).
+    const outra = await novaEmpresa(ctx, 'Assessoria Vizinha Ficticia');
+    await post(`/v1/marcas/${id}/canais/${zap.id}/conferir`, {}, outra).expect(404);
+
+    const site = antes.find((c) => c.valor === 'arc4.com.br')!;
+    await post(`/v1/marcas/${id}/canais/${site.id}/encerrar`, {}).expect(200);
+    await get('/v1/marcas').expect(200);
+    const depois = (await get(`/v1/marcas/${id}`).expect(200)).body.canais as {
+      valor: string;
+      encerradoEm: string | null;
+    }[];
+    expect(depois).toHaveLength(antes.length);
+    expect(depois.find((c) => c.valor === 'arc4.com.br')!.encerradoEm).not.toBeNull();
+  });
+
   it('RBAC: Analista vê, mas não cria nem edita marca', async () => {
     await get('/v1/marcas', analista).expect(200);
     await post('/v1/marcas', { tipo: 'credor', nome: 'Loja Intrusa', cores: {} }, analista).expect(403);

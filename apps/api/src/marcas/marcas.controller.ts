@@ -109,6 +109,13 @@ export class MarcasController {
     return this.marcas.encerrarCanal(s, id, canal, ip);
   }
 
+  @Post(':id/canais/:canal/conferir')
+  @Requer('marcas')
+  @HttpCode(200)
+  conferirCanal(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Param('canal', uuid) canal: string, @Ip() ip: string | null) {
+    return this.marcas.conferirCanal(s, id, canal, ip);
+  }
+
   // ---- Logo (DT-06, DC-03) ----
 
   @Post(':id/logos/:variante')

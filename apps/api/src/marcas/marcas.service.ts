@@ -19,7 +19,7 @@ import { ARMAZENAMENTO } from '../comum/infra.module.js';
 import type { Armazenamento } from '../dados/armazenamento.js';
 import { Banco } from '../db/banco.js';
 import { BANCO } from '../db/banco.module.js';
-import { CANAIS_SEMENTE, FONTE_CANAL_SEMENTE, sementesCredor } from './sementes.js';
+import { CANAIS_SEMENTE, sementesCredor } from './sementes.js';
 
 export const TAMANHO_MAXIMO_LOGO = 1024 * 1024;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -88,6 +88,8 @@ interface LinhaCanal {
   valido_de: string;
   valido_ate: string | null;
   encerrado_em: Date | null;
+  conferido: boolean;
+  conferido_em: Date | null;
 }
 
 const COLUNAS_KIT = `id, tipo, semente, nome, cores, fonte, assinatura_posicao, tom_voz, palavras_proibidas, assinatura_padrao,
@@ -147,6 +149,9 @@ const publicaCanal = (c: LinhaCanal, hoje: string) => {
     ...item,
     encerradoEm: iso(c.encerrado_em),
     vigente: c.encerrado_em === null && vigenteEm(item, hoje),
+    /** Canal da ficha de marca ainda não conferido no site oficial: aparece, mas não vai para o devedor. */
+    conferido: c.conferido,
+    conferidoEm: iso(c.conferido_em),
   };
 };
 
@@ -195,7 +200,6 @@ export class MarcasService {
         : []),
       ...sementesCredor(),
     ].filter((sm) => !existentes.has(sm.semente));
-    if (sementes.length === 0) return;
     let criados = 0;
     for (const sm of sementes) {
       const d = sm.dados;
@@ -226,13 +230,6 @@ export class MarcasService {
           [id, regra.tipo, regra.termo, regra.orientacao, i],
         );
       }
-      const chave = sm.semente.replace(/^credor:/, '');
-      for (const canal of CANAIS_SEMENTE[chave] ?? []) {
-        await c.query(
-          'INSERT INTO canais_oficiais (tenant_id, brand_kit_id, tipo, valor, fonte, valido_de) VALUES (app_tenant_id(), $1, $2, $3, $4, $5)',
-          [id, canal.tipo, canal.valor, FONTE_CANAL_SEMENTE, hojeBr()],
-        );
-      }
     }
     if (criados)
       await auditar(c, {
@@ -241,6 +238,52 @@ export class MarcasService {
         acao: 'marca.kits_iniciais',
         entidade: 'brand_kit',
         metadados: { quantidade: criados },
+      });
+    await this.garantirCanaisSemente(c, s);
+  }
+
+  /**
+   * Item 10: canais das fichas de marca nos kits semente, como "a confirmar" (não conferidos: não vão para o
+   * devedor). Também completa os kits que já existiam. Idempotente: entra só o (kit, tipo, valor) que nunca foi
+   * cadastrado. Canal encerrado à mão continua encerrado e não volta.
+   */
+  private async garantirCanaisSemente(c: pg.PoolClient, s: SessaoAtual): Promise<void> {
+    const kits = (
+      await c.query<{ id: string; semente: string }>(
+        "SELECT id, semente FROM brand_kits WHERE semente LIKE 'credor:%'",
+      )
+    ).rows.filter((k) => (CANAIS_SEMENTE[k.semente.slice('credor:'.length)] ?? []).length > 0);
+    if (kits.length === 0) return;
+    // Duas listagens ao mesmo tempo não duplicam canal.
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('canais_semente:' || app_tenant_id()::text))");
+    const existentes = new Set(
+      (
+        await c.query<{ brand_kit_id: string; tipo: string; valor: string }>(
+          'SELECT brand_kit_id, tipo, valor FROM canais_oficiais WHERE brand_kit_id = ANY($1::uuid[])',
+          [kits.map((k) => k.id)],
+        )
+      ).rows.map((r) => `${r.brand_kit_id}|${r.tipo}|${r.valor}`),
+    );
+    let inseridos = 0;
+    for (const k of kits) {
+      for (const canal of CANAIS_SEMENTE[k.semente.slice('credor:'.length)] ?? []) {
+        if (existentes.has(`${k.id}|${canal.tipo}|${canal.valor}`)) continue;
+        await c.query(
+          `INSERT INTO canais_oficiais (tenant_id, brand_kit_id, tipo, valor, fonte, valido_de, conferido)
+           VALUES (app_tenant_id(), $1, $2, $3, $4, $5, false)`,
+          [k.id, canal.tipo, canal.valor, canal.fonte, hojeBr()],
+        );
+        existentes.add(`${k.id}|${canal.tipo}|${canal.valor}`);
+        inseridos++;
+      }
+    }
+    if (inseridos)
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'marca.canais_semente',
+        entidade: 'canal_oficial',
+        metadados: { quantidade: inseridos, conferidos: false },
       });
   }
 
@@ -316,7 +359,7 @@ export class MarcasService {
       ).rows;
       const canais = (
         await c.query<LinhaCanal>(
-          'SELECT id, tipo, valor, fonte, valido_de::text AS valido_de, valido_ate::text AS valido_ate, encerrado_em FROM canais_oficiais WHERE brand_kit_id = $1 ORDER BY tipo, criado_em',
+          'SELECT id, tipo, valor, fonte, valido_de::text AS valido_de, valido_ate::text AS valido_ate, encerrado_em, conferido, conferido_em FROM canais_oficiais WHERE brand_kit_id = $1 ORDER BY tipo, criado_em',
           [id],
         )
       ).rows;
@@ -665,6 +708,34 @@ export class MarcasService {
         tenantId: s.tenantId,
         usuarioId: s.usuarioId,
         acao: 'marca.canal_encerrado',
+        entidade: 'canal_oficial',
+        entidadeId: canalId,
+        ip,
+        metadados: { brandKit: id },
+      });
+    });
+    return this.obter(s, id);
+  }
+
+  /** Item 10: alguém conferiu no site oficial do credor o canal que veio da ficha de marca. */
+  async conferirCanal(s: SessaoAtual, id: string, canalId: string, ip: string | null) {
+    await this.banco.comTenant(s.tenantId, async (c) => {
+      await this.kitEditavel(c, id);
+      const r = await c.query(
+        `UPDATE canais_oficiais SET conferido = true, conferido_por = $3, conferido_em = now()
+          WHERE id = $1 AND brand_kit_id = $2 AND encerrado_em IS NULL AND NOT conferido`,
+        [canalId, id, s.usuarioId],
+      );
+      if (!r.rowCount)
+        throw new ErroApi(
+          HttpStatus.NOT_FOUND,
+          'nao_encontrado',
+          'Canal não encontrado, encerrado ou já conferido.',
+        );
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'marca.canal_conferido',
         entidade: 'canal_oficial',
         entidadeId: canalId,
         ip,

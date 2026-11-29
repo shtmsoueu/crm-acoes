@@ -177,6 +177,14 @@ beforeAll(async () => {
       .expect(201);
   }
 
+  // Item 10: canal "a confirmar" (como os das fichas de marca) nunca entra no rodízio do disparo.
+  await ctx.admin.query(
+    `INSERT INTO canais_oficiais (tenant_id, brand_kit_id, tipo, valor, fonte, valido_de, conferido)
+     SELECT tenant_id, id, 'whatsapp', '(11) 98888-0009', 'Ficha ficticia.pdf', '2026-01-01', false
+       FROM brand_kits WHERE id = $1`,
+    [kitId],
+  );
+
   const up = await ctx
     .http()
     .post('/v1/conexoes/arquivo')

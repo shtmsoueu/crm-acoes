@@ -261,10 +261,11 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
 
   const perfil = acao.export_profile_id ? await carregarPerfil(c, acao.export_profile_id) : null;
 
+  // Item 10: canal da ficha de marca ainda "a confirmar" (não conferido) nunca vai para o devedor.
   const canais = (
     await c.query<{ valor: string; valido_de: string; valido_ate: string | null }>(
       `SELECT valor, valido_de::text AS valido_de, valido_ate::text AS valido_ate FROM canais_oficiais
-        WHERE brand_kit_id = $1 AND tipo = 'whatsapp' AND encerrado_em IS NULL ORDER BY criado_em`,
+        WHERE brand_kit_id = $1 AND tipo = 'whatsapp' AND encerrado_em IS NULL AND conferido ORDER BY criado_em`,
       [kit.id],
     )
   ).rows;
@@ -287,7 +288,9 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
     if (v.brandKitId !== acao.brand_kit_id) bq.push(`O texto ${v.codigo} é de outro credor.`);
   }
   if ((marcadores.has('whatsapp') || campos.has('whatsapp')) && whatsapps.length === 0) {
-    bq.push('O texto usa {whatsapp}, mas o credor não tem WhatsApp vigente (cadastre em Marcas → Canais).');
+    bq.push(
+      'O texto usa {whatsapp}, mas o credor não tem WhatsApp vigente e conferido (confira ou cadastre em Marcas → Canais).',
+    );
   }
   if (
     (marcadores.has('data_limite') || marcadores.has('data') || campos.has('data_limite')) &&

@@ -211,3 +211,26 @@ describe('redação de log', () => {
     expect(redigir('cliente 123.456.789-09 e 12345678909; empresa 11.222.333/0001-81')).toBe('cliente ***.456.789-** e ***.456.789-**; empresa **.222.333/0001-**');
   });
 });
+
+describe('canais das sementes (item 10): só o que está nas fichas de marca', () => {
+  it('cada canal é válido, tem como fonte um PDF existente em referencias/brandbooks e só credor com ficha tem canal', async () => {
+    const { existsSync } = await import('node:fs');
+    const { fileURLToPath } = await import('node:url');
+    const { CanalEntrada } = await import('@crm/contracts');
+    const { CANAIS_SEMENTE, sementesCredor } = await import('../src/marcas/sementes.js');
+    const pasta = fileURLToPath(new URL('../../../referencias/brandbooks/', import.meta.url));
+    const chaves = sementesCredor().map((s) => s.semente.slice('credor:'.length));
+    expect(Object.keys(CANAIS_SEMENTE).every((k) => chaves.includes(k))).toBe(true);
+    expect(CANAIS_SEMENTE.twcapital).toBeUndefined();
+    for (const canais of Object.values(CANAIS_SEMENTE)) {
+      for (const c of canais) {
+        expect(CanalEntrada.safeParse({ ...c, validoDe: '2026-11-29' }).success).toBe(true);
+        for (const arquivo of c.fonte.split(', ')) {
+          expect(arquivo).toMatch(/\.pdf$/);
+          // A pasta referencias/ pode não estar no checkout do CI; quando está, o arquivo precisa existir.
+          if (existsSync(pasta)) expect(existsSync(`${pasta}${arquivo}`)).toBe(true);
+        }
+      }
+    }
+  });
+});

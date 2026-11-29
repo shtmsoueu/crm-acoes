@@ -98,6 +98,7 @@ const ROTAS: Rota[] = [
   { metodo: 'post', caminho: '/v1/marcas/{id}/ofertas/{oferta}/encerrar', resumo: 'Encerra oferta', tag: 'Marcas', permissao: 'marcas' },
   { metodo: 'post', caminho: '/v1/marcas/{id}/canais', resumo: 'Cria canal oficial com fonte e validade', tag: 'Marcas', permissao: 'marcas', corpo: CanalEntrada, status: 201 },
   { metodo: 'post', caminho: '/v1/marcas/{id}/canais/{canal}/encerrar', resumo: 'Encerra canal oficial', tag: 'Marcas', permissao: 'marcas' },
+  { metodo: 'post', caminho: '/v1/marcas/{id}/canais/{canal}/conferir', resumo: 'Marca como conferido no site oficial um canal que veio da ficha de marca', tag: 'Marcas', permissao: 'marcas' },
   { metodo: 'post', caminho: '/v1/marcas/{id}/logos/{variante}', resumo: 'Envia logo PNG (até 1 MB; campo "arquivo"), versionado', tag: 'Marcas', permissao: 'marcas', multipart: true, status: 201 },
   { metodo: 'get', caminho: '/v1/marcas/{id}/logos/{variante}', resumo: 'Logo atual (403 sem autorização vigente: DC-03)', tag: 'Marcas', permissao: 'ver' },
   { metodo: 'post', caminho: '/v1/fraseologias/gerar', resumo: 'Gera variações de SMS (LLM só com placeholders) já validadas por código', tag: 'Fraseologia', permissao: 'criar_acao', corpo: GerarFraseologia },

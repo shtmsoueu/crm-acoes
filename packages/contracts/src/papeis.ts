@@ -77,6 +77,8 @@ export const ROTULO_EVENTO_AUDITORIA: Readonly<Record<string, string>> = Object.
   'marca.oferta_encerrada': 'Encerrou uma oferta',
   'marca.canal_criado': 'Cadastrou um canal oficial',
   'marca.canal_encerrado': 'Encerrou um canal oficial',
+  'marca.canal_conferido': 'Conferiu um canal oficial no site do credor',
+  'marca.canais_semente': 'Canais das fichas de marca carregados (a confirmar)',
   'marca.logo_enviado': 'Enviou um logo',
   'fraseologia.gerada': 'Gerou sugestões de texto',
   'fraseologia.criada': 'Salvou um texto',

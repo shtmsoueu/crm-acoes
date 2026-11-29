@@ -42,16 +42,70 @@ const SEM_FICHA: Record<string, Record<string, string>> = {
   twcapital: { 'assinatura-assessoria': 'topo' },
 };
 
+type TipoCanalSemente = 'link' | 'whatsapp' | 'telefone' | '0800' | 'app';
+export interface CanalSemente {
+  tipo: TipoCanalSemente;
+  /** Como está escrito na ficha (sem completar dígito nem DDD que a ficha não traz; ver P93). */
+  valor: string;
+  /** Nome do(s) arquivo(s) em referencias/brandbooks onde o canal está escrito. */
+  fonte: string;
+}
+
+const IVP = 'Identidades_Visuais_Projeto.pdf';
+const BCC = 'Brandbook_Comunicacao_Cobranca.pdf';
+const AMBOS = `${IVP}, ${BCC}`;
+
+/** WhatsApps "um por peça" de Carrefour e Atacadão: a ficha escreve o DDD (61) uma vez para a lista (P93). */
+const WHATSAPPS_CSF = [
+  '(61) 8228-3124',
+  '(61) 9588-4279',
+  '(61) 8271-9965',
+  '(61) 9508-7077',
+  '(61) 9379-3073',
+  '(61) 9164-7687',
+];
+
 /**
- * Canais oficiais das fichas M2, cadastrados como "a confirmar" (item 10 das correções 1c).
- * TODO(confirmar-doc-oficial): preencher com os canais da ficha M2 (referencias/brandbooks/Identidades_Visuais_Projeto.pdf).
- * Nenhum canal é inventado: canal errado manda o devedor para um número que não é do credor.
+ * Canais oficiais lidos das fichas de marca (pdftotext em referencias/brandbooks, item 10 das correções 1c).
+ * Só o que está escrito; o que a ficha não traz fica de fora (TW Capital não tem ficha). Todos nascem
+ * "a confirmar" (`conferido = false`): aparecem em Marcas com a fonte, mas não vão para o devedor (rodízio de
+ * WhatsApp) até alguém conferir no site oficial do credor (P89, P94).
  */
-export const CANAIS_SEMENTE: Record<
-  string,
-  { tipo: 'link' | 'whatsapp' | 'telefone' | '0800' | 'app'; valor: string }[]
-> = {};
-export const FONTE_CANAL_SEMENTE = 'Ficha de marca do credor · a confirmar';
+export const CANAIS_SEMENTE: Readonly<Record<string, readonly CanalSemente[]>> = Object.freeze({
+  serasa: [
+    { tipo: 'whatsapp', valor: '(11) 99575-2096', fonte: AMBOS },
+    { tipo: 'telefone', valor: '3003 6300', fonte: IVP },
+    { tipo: 'link', valor: 'serasa.com.br/entrar', fonte: BCC },
+  ],
+  arc4: [
+    { tipo: '0800', valor: '0800 400 5860', fonte: AMBOS },
+    { tipo: 'whatsapp', valor: '(11) 91315-4006', fonte: AMBOS },
+    { tipo: 'link', valor: 'renegocie.arc4.com.br', fonte: BCC },
+    { tipo: 'link', valor: 'arc4.com.br', fonte: IVP },
+  ],
+  btg: [
+    { tipo: 'whatsapp', valor: '(11) 4007-2511', fonte: IVP },
+    { tipo: 'telefone', valor: '4007-2511', fonte: IVP },
+    { tipo: '0800', valor: '0800-001-2511', fonte: IVP },
+    { tipo: 'link', valor: 'btgpactual.com', fonte: IVP },
+  ],
+  carrefour: [
+    { tipo: '0800', valor: '0800 800-7050', fonte: AMBOS },
+    ...WHATSAPPS_CSF.map((valor) => ({ tipo: 'whatsapp' as const, valor, fonte: IVP })),
+    { tipo: 'telefone', valor: '(11) 3004-2222', fonte: IVP },
+    { tipo: '0800', valor: '0800 718 2222', fonte: IVP },
+    { tipo: 'link', valor: 'carrefour.com.br', fonte: IVP },
+    { tipo: 'link', valor: 'app.carrefoursolucoes.com.br/acordo-de-divida', fonte: IVP },
+  ],
+  atacadao: [
+    { tipo: '0800', valor: '0800 800-7050', fonte: AMBOS },
+    ...WHATSAPPS_CSF.map((valor) => ({ tipo: 'whatsapp' as const, valor, fonte: IVP })),
+    { tipo: 'telefone', valor: '(11) 4004-5626', fonte: IVP },
+    { tipo: '0800', valor: '0800 722 8472', fonte: IVP },
+    { tipo: 'link', valor: 'atacadao.com.br', fonte: IVP },
+    { tipo: 'link', valor: 'app.cartaoatacadao.com.br/acordo-de-divida', fonte: IVP },
+  ],
+});
 
 /**
  * DF-07: janela de disparo conhecida (exemplo do ROD para a ARC4: seg–sex 8h–20h, sáb 8h–14h).
