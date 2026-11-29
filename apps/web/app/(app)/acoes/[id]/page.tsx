@@ -4,18 +4,15 @@
 import {
   ROTULO_EVENTO_RETORNO,
   ROTULO_FASE,
-  ROTULO_MOTIVO_EXCECAO,
   ROTULO_REGRA_TELEFONE,
   ROTULO_STATUS_ACAO,
   type EventoRetorno,
-  type MotivoExcecao,
   type TipoJob,
 } from '@crm/contracts';
 import {
   Archive,
   ChartColumn,
   CircleCheck,
-  FileDown,
   FileUp,
   Layers,
   MessageSquareText,
@@ -24,16 +21,16 @@ import {
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { ArquivosExportacao, BotaoBaixar } from '@/app/_ui/acao/ficha';
 import { FormularioAcao, type ValoresAcao } from '@/app/_ui/acao/formulario';
+import { Qualidade } from '@/app/_ui/acao/qualidade';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { Botao, Entrada } from '@/app/_ui/campos';
 import { Aviso, Erro, Estados, Sucesso, useCarga, Vazio } from '@/app/_ui/estados';
 import { ProgressoJob } from '@/app/_ui/job';
 import { usePode } from '@/app/_ui/sessao';
 import {
-  bytes,
   type DetalheAcao,
-  baixarArquivo,
   type DetalheExportacao,
   type JobPublico,
   type QualidadeLote,
@@ -89,132 +86,6 @@ function useDisparo(acao: DetalheAcao, tipo: TipoJob, aoTerminar: () => void) {
   }
   const rodando = ocupado || (job != null && !terminou(job));
   return { job, erro, rodando, disparar };
-}
-
-function Barras({ titulo, itens }: { titulo: string; itens: [string, number][] }) {
-  const max = Math.max(1, ...itens.map(([, n]) => n));
-  return (
-    <figure className="grid gap-2">
-      <figcaption className="crm-rotulo">{titulo}</figcaption>
-      <div className="crm-barras">
-        {itens.map(([rotulo, n]) => (
-          <div key={rotulo} className="crm-barras__linha">
-            <span>{rotulo}</span>
-            <span className="crm-barras__trilho" aria-hidden="true">
-              <span className="crm-barras__valor block" style={{ width: `${(n / max) * 100}%` }} />
-            </span>
-            <span>{numero(n)}</span>
-          </div>
-        ))}
-      </div>
-    </figure>
-  );
-}
-
-function Qualidade({ q }: { q: QualidadeLote }) {
-  const motivos = Object.entries(q.porMotivo) as [MotivoExcecao, number][];
-  return (
-    <div className="grid gap-4">
-      <div className="crm-grade-indicadores">
-        <div className="crm-card crm-kpi--forte">
-          <span className="crm-rotulo">Linhas OK</span>
-          <strong className="crm-h2">{numero(q.linhas)}</strong>
-          <span className="crm-nota">{q.percentualOk.toLocaleString('pt-BR')}% dos contatos</span>
-        </div>
-        <div className="crm-card">
-          <span className="crm-rotulo">Barrados</span>
-          <strong className="crm-h2">{numero(q.excecoes)}</strong>
-          <span className="crm-nota">vão para o relatório de exceções</span>
-        </div>
-        <div className="crm-card">
-          <span className="crm-rotulo">Maior mensagem</span>
-          <strong className="crm-h2">{q.maiorMensagem ? `${q.maiorMensagem.unidades}/160` : '—'}</strong>
-          <span className="crm-nota">{q.maiorMensagem?.codModelo ?? ''}</span>
-        </div>
-        <div className="crm-card">
-          <span className="crm-rotulo">Telefones repetidos</span>
-          <strong className="crm-h2">{numero(q.telefonesRepetidos)}</strong>
-          <span className="crm-nota">
-            {numero(q.leads)} leads · {numero(q.entradas)} contatos
-          </span>
-        </div>
-      </div>
-      <p className="crm-nota">
-        Conferência: {numero(q.entradas)} contatos = {numero(q.linhas)} linhas + {numero(q.excecoes)}{' '}
-        exceções. Janela do credor: {q.janela}.
-      </p>
-      {motivos.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="crm-tabela">
-            <thead>
-              <tr>
-                <th scope="col">Motivo do bloqueio</th>
-                <th scope="col">Contatos</th>
-              </tr>
-            </thead>
-            <tbody>
-              {motivos.map(([m, n]) => (
-                <tr key={m}>
-                  <td>{ROTULO_MOTIVO_EXCECAO[m]}</td>
-                  <td>{numero(n)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div className="grid gap-6 md:grid-cols-2">
-        <Barras
-          titulo="Variações A/B (linhas)"
-          itens={Object.entries(q.porVariacao).map(([r, v]) => [`${r} · ${v.codModelo}`, v.linhas])}
-        />
-        {Object.keys(q.porWhatsapp).length > 0 && (
-          <Barras titulo="Rodízio de WhatsApp" itens={Object.entries(q.porWhatsapp)} />
-        )}
-      </div>
-      {Object.keys(q.porEstrato).length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="crm-tabela">
-            <thead>
-              <tr>
-                <th scope="col">Faixa de atraso</th>
-                {Object.keys(q.porVariacao).map((r) => (
-                  <th key={r} scope="col">
-                    {r}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(q.porEstrato).map(([faixa, porVar]) => (
-                <tr key={faixa}>
-                  <td>{faixa}</td>
-                  {Object.keys(q.porVariacao).map((r) => (
-                    <td key={r}>{numero(porVar[r] ?? 0)}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {q.amostra.length > 0 && (
-        <div className="grid gap-2">
-          <h3 className="crm-h3">Amostra lida</h3>
-          <ul className="grid gap-2">
-            {q.amostra.map((a, i) => (
-              <li key={i} className="crm-miolo">
-                <span className="crm-nota">
-                  {a.telefone} · {a.codModelo} ({a.variacao}) · {a.unidades}/160
-                </span>
-                <span>{a.texto}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function Publico({ acao, recarregar }: { acao: DetalheAcao; recarregar: () => void }) {
@@ -388,38 +259,7 @@ function LoteEExportacao({ acao, recarregar }: { acao: DetalheAcao; recarregar: 
   );
 }
 
-function BotaoBaixar({ caminho, children }: { caminho: string; children: ReactNode }) {
-  const [ocupado, setOcupado] = useState(false);
-  const [erro, setErro] = useState<unknown>(null);
-  return (
-    <span className="grid gap-1">
-      <Botao
-        type="button"
-        secundario
-        ocupado={ocupado}
-        onClick={async () => {
-          setOcupado(true);
-          setErro(null);
-          try {
-            await baixarArquivo(caminho);
-          } catch (e) {
-            setErro(e);
-          } finally {
-            setOcupado(false);
-          }
-        }}
-      >
-        <span className="crm-icone-texto">
-          <FileDown aria-hidden="true" size={16} strokeWidth={1.75} /> {children}
-        </span>
-      </Botao>
-      {erro != null && <Erro erro={erro} />}
-    </span>
-  );
-}
-
 function Exportacoes({ acao }: { acao: DetalheAcao }) {
-  const podeExportar = usePode('exportar');
   const [aberta, setAberta] = useState<string | null>(acao.exportacoes[0]?.id ?? null);
   const detalhe = useCarga(
     () => (aberta ? api<DetalheExportacao>(`/exportacoes/${aberta}`) : Promise.resolve(null)),
@@ -480,49 +320,7 @@ function Exportacoes({ acao }: { acao: DetalheAcao }) {
         <Estados carga={detalhe}>
           {(d) =>
             d && (
-              <div className="crm-card grid gap-3">
-                <strong>
-                  {d.manifesto.contagens.conferencia ? 'Contagem conferida' : 'A contagem NÃO confere'}:{' '}
-                  {numero(d.manifesto.contagens.entradas)} contatos = {numero(d.manifesto.contagens.linhas)} linhas +{' '}
-                  {numero(d.manifesto.contagens.excecoes)} exceções
-                </strong>
-                <ul className="grid gap-2">
-                  {d.arquivos.map((a, i) => (
-                    <li key={a.sha256} className="flex flex-wrap items-center gap-3">
-                      {podeExportar && a.disponivel && (
-                        <BotaoBaixar caminho={`/exportacoes/${d.id}/arquivos/${i}/link`}>Baixar</BotaoBaixar>
-                      )}
-                      <span className="crm-texto-quebra">
-                        {a.variacao && <span className="crm-selo">Variação {a.variacao}</span>} {a.nome}
-                      </span>
-                      <span className="crm-nota">
-                        {numero(a.linhas)} linhas · {bytes(a.bytes)}
-                      </span>
-                    </li>
-                  ))}
-                  <li className="flex flex-wrap items-center gap-3">
-                    {podeExportar && d.excecoes.disponivel && (
-                      <BotaoBaixar caminho={`/exportacoes/${d.id}/arquivos/excecoes/link`}>Baixar</BotaoBaixar>
-                    )}
-                    <span className="crm-texto-quebra">{d.excecoes.nome}</span>
-                    <span className="crm-nota">{numero(d.excecoes.linhas)} exceções (telefone e CPF mascarados)</span>
-                  </li>
-                </ul>
-                {!d.disponivel && (
-                  <p className="crm-nota">Os arquivos já foram removidos. Fica só o manifesto; gere uma nova exportação.</p>
-                )}
-                <details>
-                  <summary className="crm-link">Detalhes técnicos (manifesto e SHA-256)</summary>
-                  <ul className="grid gap-1">
-                    {[...d.arquivos, d.excecoes].map((a) => (
-                      <li key={a.sha256} className="crm-nota crm-texto-quebra">
-                        {a.nome} · <code>{a.sha256}</code>
-                      </li>
-                    ))}
-                  </ul>
-                  <pre className="crm-nota crm-texto-quebra">{JSON.stringify(d.manifesto, null, 2)}</pre>
-                </details>
-              </div>
+              <ArquivosExportacao d={d} />
             )
           }
         </Estados>

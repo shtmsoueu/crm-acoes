@@ -38,3 +38,27 @@ export function useJob(inicial: JobPublico | null, aoTerminar?: (j: JobPublico) 
 
   return job;
 }
+
+/**
+ * Versão em sequência do `useJob` (passo 4 do assistente): consulta o job até terminar, avisando cada
+ * atualização. `continuar()` falso (tela fechada) interrompe sem erro e devolve o último estado conhecido.
+ */
+export async function acompanharJob(
+  inicial: JobPublico,
+  aoAtualizar: (j: JobPublico) => void,
+  continuar: () => boolean = () => true,
+  intervaloMs = 1000,
+): Promise<JobPublico> {
+  let job = inicial;
+  aoAtualizar(job);
+  while (!terminou(job) && continuar()) {
+    await new Promise((r) => setTimeout(r, intervaloMs));
+    try {
+      job = await api<JobPublico>(`/jobs/${job.id}`);
+      if (continuar()) aoAtualizar(job);
+    } catch {
+      // erro de rede: tenta de novo na próxima volta
+    }
+  }
+  return job;
+}

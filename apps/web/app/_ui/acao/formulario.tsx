@@ -20,6 +20,7 @@ import { MessageSquareText, Palette, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Botao, Caixa, Entrada, Selecao } from '@/app/_ui/campos';
+import { PrepararArquivo } from '@/app/_ui/acao/preparo';
 import { Erro, Estados, useCarga, Vazio } from '@/app/_ui/estados';
 import { api, ErroHttp } from '@/lib/api';
 import type { Perfil } from '@/lib/acoes';
@@ -62,8 +63,12 @@ const PASSOS = [
   { titulo: 'Público', explicacao: 'Para quem vai a mensagem: o credor e o segmento de clientes.' },
   { titulo: 'Mensagem', explicacao: 'A fase da cobrança e os textos já aprovados. Com mais de um texto, o público é dividido entre eles.' },
   { titulo: 'Disparo', explicacao: 'Quando começa e em que formato o arquivo sai para o Kolmeya.' },
-  { titulo: 'Conferir', explicacao: 'Revise antes de salvar. Depois de salvar, gere o retrato do público, confira a qualidade e baixe o arquivo.' },
+  { titulo: 'Conferir e baixar', explicacao: 'Revise antes de salvar. Depois de salvar, gere o retrato do público, confira a qualidade e baixe o arquivo.' },
 ] as const;
+
+/** No assistente de ação nova, o passo 4 faz tudo ali mesmo (item 27). */
+const EXPLICACAO_PREPARO =
+  'Revise e clique em salvar. O CRM faz o retrato do público, confere a qualidade, gera o arquivo e abre a ficha de disparo, tudo aqui, um depois do outro.';
 
 /** Campo do erro da API → passo onde ele está. */
 const PASSO_DO_CAMPO: Record<string, number> = {
@@ -96,16 +101,22 @@ export function FormularioAcao({
   inicial,
   rotuloBotao,
   salvar,
+  preparar = false,
 }: {
   inicial: ValoresAcao;
   rotuloBotao: string;
-  salvar: (v: ValoresAcao) => Promise<void>;
+  /** Devolve o id da ação salva (usado quando `preparar` está ligado). */
+  salvar: (v: ValoresAcao) => Promise<string | void>;
+  /** Assistente de ação nova: o passo 4 salva e já prepara retrato, qualidade, arquivo e ficha. */
+  preparar?: boolean;
 }) {
   const [v, setV] = useState<ValoresAcao>(inicial);
   const [passo, setPasso] = useState(0);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [acaoId, setAcaoId] = useState<string | null>(null);
+  const [rodada, setRodada] = useState(0);
   const base = useCarga(
     () =>
       Promise.all([
@@ -167,7 +178,11 @@ export function FormularioAcao({
     setOcupado(true);
     setErro(null);
     try {
-      await salvar(v);
+      const id = await salvar(v);
+      if (preparar && id) {
+        setAcaoId(id);
+        setRodada((r) => r + 1);
+      }
     } catch (x) {
       setErro(x);
       if (x instanceof ErroHttp) {
@@ -210,7 +225,9 @@ export function FormularioAcao({
               <h2 id="passo-titulo" className="crm-h2">
                 {passo + 1}. {PASSOS[passo]!.titulo}
               </h2>
-              <p className="crm-nota">{PASSOS[passo]!.explicacao}</p>
+              <p className="crm-nota">
+                {preparar && passo === PASSOS.length - 1 ? EXPLICACAO_PREPARO : PASSOS[passo]!.explicacao}
+              </p>
 
               {passo === 0 && (
                 <div className="grid gap-3 md:grid-cols-2">
@@ -515,6 +532,17 @@ export function FormularioAcao({
                   <dd>{perfil?.nome ?? 'A definir'}</dd>
                 </dl>
               )}
+              {passo === 3 && preparar && acaoId && rodada > 0 && (
+                <PrepararArquivo
+                  key={rodada}
+                  acaoId={acaoId}
+                  kitId={v.brandKitId}
+                  aoCorrigir={(n) => {
+                    setAviso(null);
+                    setPasso(n);
+                  }}
+                />
+              )}
             </section>
 
             {aviso && (
@@ -534,7 +562,9 @@ export function FormularioAcao({
                   Continuar
                 </button>
               ) : (
-                <Botao ocupado={ocupado}>{rotuloBotao}</Botao>
+                <Botao ocupado={ocupado}>
+                  {preparar ? (acaoId ? 'Salvar e preparar de novo' : 'Salvar e preparar arquivo') : rotuloBotao}
+                </Botao>
               )}
               <span className="crm-nota">Tudo fica registrado na auditoria.</span>
             </div>
