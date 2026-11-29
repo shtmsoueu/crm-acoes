@@ -51,9 +51,19 @@ export function ehRelatorioDisparosKolmeya(colunas: readonly string[]): boolean 
   return COLUNAS_DISPAROS.every((c) => tem.has(c));
 }
 
-/** Modelo de blacklist do Kolmeya: telefone;cpf (cpf pode ficar vazio). TODO(confirmar-doc-oficial): cabeçalho. */
+/** Extensões aceitas pelo Kolmeya no upload de blacklist (P84, confirmado). */
+export const EXTENSOES_BLACKLIST = Object.freeze(['.csv', '.txt'] as const);
+
+/**
+ * Modelo de blacklist do Kolmeya (P84, confirmado): cabeçalho `telefone;cpf`, nessa ordem.
+ * Telefone obrigatório (linha sem telefone fica de fora); CPF opcional (vazio).
+ */
 export function arquivoBlacklist(itens: readonly { telefone: string; cpf: string | null }[]): string {
-  return ['telefone;cpf', ...itens.map((i) => `${i.telefone};${i.cpf ?? ''}`)].map((l) => `${l}\r\n`).join('');
+  const linhas = itens
+    .map((i) => ({ telefone: i.telefone.trim(), cpf: i.cpf?.trim() ?? '' }))
+    .filter((i) => i.telefone.length > 0)
+    .map((i) => `${i.telefone};${i.cpf}`);
+  return ['telefone;cpf', ...linhas].map((l) => `${l}\r\n`).join('');
 }
 
 // ---------------------------------------------------------------------------

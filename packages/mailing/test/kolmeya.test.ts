@@ -5,6 +5,7 @@ import {
   arquivoBlacklist,
   codacaoDoNome,
   ehRelatorioDisparosKolmeya,
+  EXTENSOES_BLACKLIST,
   fichaMarkdown,
   montarFicha,
   nomeArquivo,
@@ -100,6 +101,16 @@ describe('retorno do Kolmeya (item 5)', () => {
       { telefone: '5521912345678', cpf: null },
     ]);
     expect(b).toBe('telefone;cpf\r\n5511987654321;12345678909\r\n5521912345678;\r\n');
+  });
+
+  it('blacklist (P84): telefone obrigatório, CPF opcional; linha sem telefone fica de fora', () => {
+    const b = arquivoBlacklist([
+      { telefone: '', cpf: '12345678909' },
+      { telefone: '  ', cpf: null },
+      { telefone: '5511987654321', cpf: '' },
+    ]);
+    expect(b).toBe('telefone;cpf\r\n5511987654321;\r\n');
+    expect(EXTENSOES_BLACKLIST).toEqual(['.csv', '.txt']);
   });
 });
 
