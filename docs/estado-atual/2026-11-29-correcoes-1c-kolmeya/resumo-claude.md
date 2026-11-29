@@ -17,7 +17,7 @@ Data: 29/11/2026 · Branch `feat/fase-1c` (sem merge) · Prompt em vigor: `docs/
 | 7 | Formulário de perfil | Corrigido | Limpa depois de criar; um `ref` barra o segundo envio antes de o botão desabilitar |
 | 8 | Sem pré-seleção | Corrigido | Ação: fase vazia (API recusa `''` com "Escolha a fase da régua."). Novo texto: credor, fase e objetivo vazios |
 | 9 | Objetivo × fase | Corrigido | Alerta `OBJETIVO_FORA_DA_FASE` (não bloqueia) no validador e aviso na tela. O gerador fake segue o tom da fase |
-| 10 | Canais oficiais nas sementes | **Parcial** | Estrutura pronta (`CANAIS_SEMENTE`, fonte "Ficha de marca do credor · a confirmar"), mas **vazia**: os PDFs das fichas não puderam ser lidos aqui (sem `poppler-utils`/`pypdf`). Nada inventado (P89) |
+| 10 | Canais oficiais nas sementes | Corrigido | Lidos com `pdftotext` das fichas em `referencias/brandbooks`: site, WhatsApp, SAC/0800 e telefone de Serasa, ARC4, BTG, Carrefour e Atacadão, com `fonte` = nome do arquivo. TW Capital fica sem canal (não tem ficha); nenhuma ficha traz app. Todos entram **a confirmar** (`conferido = false`, migration 0008): aparecem em Marcas com o selo, mas não vão para o rodízio de WhatsApp até alguém clicar em "Conferi no site oficial" (P89, P93, P94) |
 | 11 | Seta duplicada nos botões | Corrigido | Saiu o "→" escrito nos textos; a seta fica só no CSS do botão primário. Classe `crm-btn--sem-seta` para Voltar/Cancelar |
 | 12 | Menu em grupos | Corrigido | Operação · Público · Conteúdo · Configurações, em duas linhas, sem rolagem horizontal |
 | 13 | Mapeamento automático | Corrigido | Por nome de coluna (sinônimos, sem acento/caixa) e pelo modelo salvo da fonte (`data_sources.modelo_mapeamento`, gravado a cada versão de segmento). Botão "Preencher de novo". Teste em `apps/web/lib/mapeamento.test.ts` |
@@ -28,13 +28,13 @@ Data: 29/11/2026 · Branch `feat/fase-1c` (sem merge) · Prompt em vigor: `docs/
 | 18 | Tabela de textos sem rolagem | Corrigido | 4 colunas com `table-fixed`, texto quebrando na célula |
 | 19 | Snapshot só pela ação | Corrigido | Rota `POST /v1/segmentos/:id/snapshots` removida (404); botão saiu da tela do segmento |
 | 20 | Credor só com kits de credor | Corrigido | Tela filtra `tipo = credor`; a API recusa kit da assessoria (`kit_nao_credor`) |
-| 21 | Cod_Modelo com prefixo | Corrigido, **com ressalva** | Prefixo é campo do Brand Kit, único no tenant (S, C, AR, AT, B, TW nas sementes). Código sugerido `S-ATR-01`. **O check aceita 1 a 3 letras**, não 2 a 3 como pedido, porque S, C e B têm uma letra (P82: confirmar) |
+| 21 | Cod_Modelo com prefixo | Corrigido | O prefixo é um campo do Brand Kit, único no tenant (S, C, AR, AT, B, TW nas sementes). Código sugerido: `S-ATR-01`. **1 a 3 letras**, conforme a decisão sobre a P82 (confirmada) |
 | 22 | 3 perfis fixos do Kolmeya | Corrigido | Leal 3 colunas (padrão), Leal 2 colunas, Layout 2489 ("a confirmar com arquivo de exemplo"). Só leitura (409 ao editar ou arquivar), "Duplicar para editar". Perfis antigos arquivados |
 | 23 | Nome do arquivo | Corrigido | `{CODACAO}_{CARTEIRA}_{FASE}_{CODMODELO}_{AAAAMMDD}_{SEQ}.txt`. CODACAO `A0001…` sequencial por tenant |
 | 24 | Uma variação = um arquivo | Corrigido | Partes por linhas **e** por bytes (200 MB) dentro de cada variação; manifesto com variação e Cod_Modelo por arquivo |
 | 25 | Centros de custo | Corrigido | CRUD `/v1/kolmeya/centros-custo` + tela Configurações › Kolmeya. Sementes fictícias inativas; exportação só com centro ativo e conferido |
 | 26 | Ficha de disparo | Corrigido | Tela `/acoes/[id]/ficha` (passo a passo do "Novo envio", textos no pior caso, custo, checklist), `.md` para baixar e "Salvar em PDF" pela impressão do navegador |
-| 27 | Assistente em 4 passos | **Parcial** | Público → Mensagem (contador ao vivo no pior caso, "Gerar texto" com contexto) → Disparo (data, hora validada na janela, lote, formato; "Mais opções") → Conferir. O passo 4 salva e leva à ação, onde ficam retrato do público, qualidade e arquivo. **Esses três não rodam dentro do assistente** |
+| 27 | Assistente em 4 passos | Corrigido | O passo 4 ("Conferir e baixar") salva e faz tudo ali mesmo, em sequência e com progresso: retrato do público, conferência (resumo e exceções), arquivo e ficha de disparo (com os downloads). Se algo barrar, o motivo aparece em linguagem simples, com um botão que leva ao passo que resolve (Público, Mensagem ou Disparo) ou abre Marcas/Kolmeya em nova aba, além de "Tentar de novo". A API agora devolve `pendencias` com `onde` e `etapa` |
 | 28 | Retorno manual | Corrigido | Tela Operação › Retornos e `POST /v1/retornos` sem ação: CODACAO no nome ou na coluna `job`, senão 422 com a lista de ações. Casa telefone + CPF. SAIR → supressão + arquivo de blacklist `telefone;cpf` (cifrado, com prazo, baixado por link de uso único) |
 | 29 | Painel por variação | Corrigido | `GET /v1/acoes/:id/resultados` e seção "Resultados por texto": no arquivo, enviados, entregues, falhas, respostas, saídas, taxa de entrega e custo real. Barras na cor neutra de ação |
 | 30 | Testes de ponta a ponta | Corrigido | `apps/api/test/kolmeya-arquivo.e2e.test.ts` (12 testes, dados fictícios) + isolamento de `kolmeya_centros_custo` e `download_tokens` |
@@ -42,7 +42,7 @@ Data: 29/11/2026 · Branch `feat/fase-1c` (sem merge) · Prompt em vigor: `docs/
 ## Como testar
 
 ```bash
-pnpm install && pnpm db:migrate          # aplica a 0007
+pnpm install && pnpm db:migrate          # aplica a 0007 e a 0008
 pnpm build && pnpm test --force
 pnpm dev
 ```
@@ -50,40 +50,45 @@ pnpm dev
 Fluxo manual sugerido:
 
 1. Em Configurações › Kolmeya, cadastre o centro de custo da carteira.
-2. Em Ações › Nova ação, passe pelos 4 passos.
-3. Na ação, gere o retrato do público e confira a qualidade.
-4. Gere o arquivo e abra a ficha. Teste "Salvar em PDF" e baixe o arquivo: o segundo clique no mesmo link dá 403.
-5. Em Operação › Retornos, suba um "Disparos" fictício e baixe o arquivo de blacklist.
-6. Confira o painel "Resultados por texto".
+2. Em Marcas, abra um credor: os canais da ficha aparecem como "A confirmar". Clique em "Conferi no site oficial" num WhatsApp.
+3. Em Ações › Nova ação, passe pelos 4 passos. No 4º, "Salvar e preparar arquivo" roda retrato, conferência, arquivo e ficha sem sair do assistente.
+4. Para ver a trava, use um credor sem centro de custo: o passo 4 para em "Arquivo" e mostra o botão "Abrir Configurações › Kolmeya". Depois de ajustar, use "Tentar de novo".
+5. Baixe o arquivo pela ficha: o segundo clique no mesmo link dá 403.
+6. Em Operação › Retornos, suba um "Disparos" fictício e baixe o arquivo de blacklist.
+7. Confira o painel "Resultados por texto".
 
 ## Resultado da verificação
 
-Rodado em 29/11/2026, com PostgreSQL local e a migration 0007 aplicada:
+Rodado de novo em 29/11/2026, depois da continuação (P82, P84, itens 10 e 27). O PostgreSQL dos testes é o embutido:
 
 - `pnpm lint`: 18 de 18 tarefas ok.
 - `pnpm typecheck`: 18 de 18 ok.
 - `pnpm build`: 10 de 10 ok.
-- `pnpm test --force`: **788 testes passando, 1 pulado, nenhuma falha**.
+- `pnpm test`: na primeira rodada, 2 testes de retorno em `acoes-mailing.e2e.test.ts` estouraram o limite de 300 s com todos os pacotes rodando em paralelo. Isolados, passaram, e a suíte da API sozinha também. Depois, `pnpm test --force` deu **797 testes passando, 1 pulado, nenhuma falha**. A falha parece ser de carga, mas não investiguei a causa.
 
 | Pacote | Testes |
 |---|---|
-| `@crm/api` | 243 (+1 pulado) |
+| `@crm/api` | 246 (+1 pulado) |
 | `@crm/leads` | 113 |
 | `@crm/sql-guard` | 92 |
 | `@crm/contracts` | 84 |
 | `@crm/sms-counter` | 66 |
 | `@crm/fraseologia` | 65 |
 | `@crm/ui` | 58 (inclui o contraste ≥ 4,5:1) |
-| `@crm/mailing` | 37 |
-| `@crm/web` | 19 |
+| `@crm/mailing` | 38 |
+| `@crm/web` | 24 |
 | `@crm/worker` | 11 |
 
 ## Pendências e avisos
 
-- **Item 10:** preencher `CANAIS_SEMENTE` a partir das fichas de marca. Precisa de alguém que leia os PDFs, ou de `poppler-utils` no ambiente.
-- **Item 21:** confirmar se o prefixo pode ter 1 letra. Se a regra for mesmo de 2 a 3 letras, S, C e B precisam de outro prefixo.
-- **Item 27:** retrato do público, qualidade e arquivo continuam na página da ação, não dentro do assistente.
-- **Layout 2489** e o cabeçalho do arquivo de blacklist ficam a confirmar com arquivos de exemplo do Kolmeya (P78, P84).
-- **Telas não foram abertas no navegador** nesta sessão: o que está verificado é typecheck, lint, build e os testes automáticos.
+- **Canais das sementes:** todos "a confirmar". Alguém precisa conferir cada um no site oficial do credor antes de usar. Os WhatsApps de Carrefour e Atacadão têm 8 dígitos, como estão na ficha (P93).
+- **Blacklist (P84, confirmada):** cabeçalho `telefone;cpf`, só o telefone é obrigatório e o arquivo pode ser `.csv` ou `.txt`. O CRM gera `.txt` e deixa de fora as linhas sem telefone.
+- **Layout 2489** continua a confirmar com um arquivo de exemplo do Kolmeya (P78).
+- **Testes de retorno sob carga:** veja "Resultado da verificação".
+- **As telas não foram abertas no navegador** nesta sessão nem na anterior, incluindo o passo 4 novo. O que está verificado: typecheck, lint, build e os testes automáticos (as regras do passo 4 em `apps/web/lib/preparo.test.ts`, as pendências e os canais nos e2e da API).
 - Os arquivos da API que eu editei passaram pelo Prettier inteiros, então o diff deles traz reformatação junto com a mudança.
-- Premissas novas: P77 a P92 em `docs/DECISOES-PENDENTES.md`. Elas revogam P49, P69 e P72.
+- Premissas novas: P77 a P94 em `docs/DECISOES-PENDENTES.md`. Elas revogam P49, P69 e P72. P82 e P84 estão confirmadas.
+
+## Branch e histórico
+
+Todo o trabalho está em **`feat/fase-1c`**, sem merge. Não existe branch `correcoes-1c-kolmeya`, nem local nem no `origin`. Os commits desta continuação vieram em cima dos anteriores. Nada foi enviado com push: `origin/feat/fase-1c` está atrás da branch local.
