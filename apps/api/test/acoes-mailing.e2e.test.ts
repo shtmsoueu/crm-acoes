@@ -343,6 +343,13 @@ describe('Ação (DC-04)', () => {
     expect(r.body.credor.janelaTexto).toBe('seg-sex 08:00-20:00; sab 08:00-14:00');
     expect(r.body.bloqueiosQualidade).toEqual(['Gere o snapshot do público antes.']);
     expect(r.body.bloqueiosExportacao.join(' ')).toMatch(/autorização/);
+    // Item 27: cada bloqueio diz onde se resolve (o assistente usa para voltar ao passo certo).
+    expect(r.body.pendencias).toEqual(
+      expect.arrayContaining([
+        { mensagem: 'Gere o snapshot do público antes.', onde: 'publico', etapa: 'qualidade' },
+        expect.objectContaining({ onde: 'marca', etapa: 'exportacao', mensagem: expect.stringMatching(/autorização/) }),
+      ]),
+    );
     const e = await req(analista).post(`/v1/acoes/${acaoId}/qualidade`).expect(422);
     expect(e.body.erro.codigo).toBe('acao_bloqueada');
   });

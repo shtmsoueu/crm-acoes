@@ -429,6 +429,7 @@ export class AcoesService {
         whatsapps: ctx.whatsapps.length,
         bloqueiosQualidade: ctx.bloqueiosQualidade,
         bloqueiosExportacao: ctx.bloqueiosExportacao,
+        pendencias: ctx.pendencias,
         jobs,
         exportacoes,
         retornos,

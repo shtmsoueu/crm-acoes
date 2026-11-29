@@ -286,6 +286,19 @@ export const AcaoEntrada = z.object({
 export type AcaoEntrada = z.input<typeof AcaoEntrada>;
 export type AcaoDados = z.output<typeof AcaoEntrada>;
 
+/**
+ * Item 27: o que impede a qualidade ou a exportação, com o lugar onde se resolve. O assistente usa `onde`
+ * para o botão "voltar ao passo certo" (público, mensagem, disparo) ou para abrir Marcas/Kolmeya.
+ */
+export const OndeResolver = z.enum(['publico', 'mensagem', 'disparo', 'marca', 'kolmeya', 'acao']);
+export type OndeResolver = z.infer<typeof OndeResolver>;
+export interface PendenciaAcao {
+  mensagem: string;
+  onde: OndeResolver;
+  /** `qualidade` barra a conferência (e a exportação); `exportacao` barra só o arquivo. */
+  etapa: 'qualidade' | 'exportacao';
+}
+
 export const StatusAcao = z.enum(['rascunho', 'exportada', 'arquivada']);
 export type StatusAcao = z.infer<typeof StatusAcao>;
 export const ROTULO_STATUS_ACAO: Readonly<Record<StatusAcao, string>> = Object.freeze({

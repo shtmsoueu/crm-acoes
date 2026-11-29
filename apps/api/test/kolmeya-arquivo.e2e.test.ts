@@ -203,6 +203,11 @@ describe('ação Kolmeya: bloqueios antes do arquivo (itens 1, 4 e 25)', () => {
     expect(r.body).toMatchObject({ dataDisparo: DATA_DISPARO, horaInicio: '09:00', modoLote: '1000_min' });
     expect(r.body.credor.janelaTexto).toBe('seg-sex 08:00-20:00');
     expect(r.body.bloqueiosExportacao.join(' ')).toMatch(/centro de custo/);
+    expect(r.body.pendencias).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ onde: 'kolmeya', etapa: 'exportacao', mensagem: expect.stringMatching(/centro de custo/) }),
+      ]),
+    );
   });
 
   it('centro de custo fictício (semente) não libera; o conferido e ativo libera', async () => {

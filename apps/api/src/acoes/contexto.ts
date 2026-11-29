@@ -14,6 +14,8 @@ import {
   type JanelaDisparo,
   type LiberacaoExportacao,
   type ModoLote,
+  type OndeResolver,
+  type PendenciaAcao,
   type PerfilExportacao,
   type ProdutoKolmeya,
 } from '@crm/contracts';
@@ -108,6 +110,8 @@ export interface ContextoAcao {
   bloqueiosQualidade: string[];
   /** Bloqueios da qualidade + marca sem autorização (P45) + perfil. */
   bloqueiosExportacao: string[];
+  /** Os mesmos bloqueios, cada um com onde se resolve (item 27). */
+  pendencias: PendenciaAcao[];
 }
 
 interface LinhaPerfil {
@@ -277,61 +281,69 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
   const marcadores = new Set(variacoes.flatMap((v) => [...marcadoresDoTexto(v.texto)]));
   const campos = new Set((perfil?.colunas ?? []).map((x) => x.campo));
 
-  const bq: string[] = [];
-  if (acao.status === 'arquivada') bq.push('A ação está arquivada.');
-  if (!snap) bq.push('Gere o snapshot do público antes.');
-  if (variacoes.length === 0) bq.push('Escolha pelo menos um texto aprovado.');
+  const pendencias: PendenciaAcao[] = [];
+  const bq = (mensagem: string, onde: OndeResolver) => pendencias.push({ mensagem, onde, etapa: 'qualidade' });
+  const be = (mensagem: string, onde: OndeResolver) => pendencias.push({ mensagem, onde, etapa: 'exportacao' });
+  if (acao.status === 'arquivada') bq('A ação está arquivada.', 'acao');
+  if (!snap) bq('Gere o snapshot do público antes.', 'publico');
+  if (variacoes.length === 0) bq('Escolha pelo menos um texto aprovado.', 'mensagem');
   for (const v of variacoes) {
     if (v.status !== 'aprovada')
-      bq.push(`O texto ${v.codigo} v${v.versao} não está aprovado (só texto aprovado exporta).`);
-    if (v.fase !== acao.fase) bq.push(`O texto ${v.codigo} é de outra fase da régua.`);
-    if (v.brandKitId !== acao.brand_kit_id) bq.push(`O texto ${v.codigo} é de outro credor.`);
+      bq(`O texto ${v.codigo} v${v.versao} não está aprovado (só texto aprovado exporta).`, 'mensagem');
+    if (v.fase !== acao.fase) bq(`O texto ${v.codigo} é de outra fase da régua.`, 'mensagem');
+    if (v.brandKitId !== acao.brand_kit_id) bq(`O texto ${v.codigo} é de outro credor.`, 'mensagem');
   }
   if ((marcadores.has('whatsapp') || campos.has('whatsapp')) && whatsapps.length === 0) {
-    bq.push(
+    bq(
       'O texto usa {whatsapp}, mas o credor não tem WhatsApp vigente e conferido (confira ou cadastre em Marcas → Canais).',
+      'marca',
     );
   }
   if (
     (marcadores.has('data_limite') || marcadores.has('data') || campos.has('data_limite')) &&
     !acao.data_limite
   ) {
-    bq.push('O texto usa {data_limite}: informe a data limite da ação.');
+    bq('O texto usa {data_limite}: informe a data limite da ação.', 'disparo');
   }
 
   // Item 1: link só nos domínios oficiais do credor. Sem domínio cadastrado = bloqueado.
   const usaLink = marcadores.has('link') || campos.has('link') || Boolean(acao.link);
   if (usaLink && kit.dominios_permitidos.length === 0)
-    bq.push(
+    bq(
       'O texto usa link, mas o credor não tem domínio oficial cadastrado (Marcas → Identidade → Domínios).',
+      'marca',
     );
   else if (acao.link && !linkNoDominioOficial(acao.link, kit.dominios_permitidos))
-    bq.push('O link da ação está fora do domínio oficial do credor.');
+    bq('O link da ação está fora do domínio oficial do credor.', 'disparo');
 
-  const be = [...bq];
-  if (!liberacao.liberada) be.push(liberacao.motivo ?? 'Marca sem autorização de uso.');
-  if (!perfil) be.push('Escolha o perfil de exportação da plataforma.');
-  else if (perfil.arquivado) be.push('O perfil de exportação foi arquivado. Escolha outro.');
+  if (!liberacao.liberada) be(liberacao.motivo ?? 'Marca sem autorização de uso.', 'marca');
+  if (!perfil) be('Escolha o perfil de exportação da plataforma.', 'disparo');
+  else if (perfil.arquivado) be('O perfil de exportação foi arquivado. Escolha outro.', 'disparo');
 
   // Item 4: janela do credor obrigatória, sempre limitada a 08:00–20:00 (regra do Kolmeya).
   const efetiva = janelaEfetiva(kit.janela_disparo);
   if (efetiva.length === 0)
-    be.push('O credor não tem janela de disparo entre 08:00 e 20:00 (Marcas → Janela de disparo).');
+    be('O credor não tem janela de disparo entre 08:00 e 20:00 (Marcas → Janela de disparo).', 'marca');
   else if (
     acao.data_disparo &&
     acao.hora_inicio &&
     !horaDentroDaJanela(efetiva, acao.data_disparo, acao.hora_inicio)
   )
-    be.push(
+    be(
       `O início ${acao.hora_inicio} fica fora da janela de disparo nesse dia (${descreverJanela(efetiva)}).`,
+      'disparo',
     );
 
   // Item 25: perfil do Kolmeya exige centro de custo vinculado (sem ele, o envio cai no "Corporativo").
   if (perfil?.layoutKolmeya) {
     if (!centro)
-      be.push('O credor não tem centro de custo do Kolmeya ativo e conferido (Configurações → Kolmeya).');
-    if (!acao.data_disparo || !acao.hora_inicio) be.push('Informe o dia e o horário de início do disparo.');
+      be('O credor não tem centro de custo do Kolmeya ativo e conferido (Configurações → Kolmeya).', 'kolmeya');
+    if (!acao.data_disparo || !acao.hora_inicio) be('Informe o dia e o horário de início do disparo.', 'disparo');
   }
+
+  // Sem repetir a mesma mensagem (ex.: dois textos reprovados com o mesmo aviso).
+  const unicas = pendencias.filter((p, i) => pendencias.findIndex((x) => x.mensagem === p.mensagem) === i);
+  const daQualidade = unicas.filter((p) => p.etapa === 'qualidade').map((p) => p.mensagem);
 
   return {
     acao,
@@ -371,7 +383,8 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
     whatsapps,
     janelaTexto: descreverJanela(janelaEfetiva(kit.janela_disparo)),
     marcadores,
-    bloqueiosQualidade: [...new Set(bq)],
-    bloqueiosExportacao: [...new Set(be)],
+    bloqueiosQualidade: daQualidade,
+    bloqueiosExportacao: unicas.map((p) => p.mensagem),
+    pendencias: unicas,
   };
 }

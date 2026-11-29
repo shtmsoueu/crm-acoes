@@ -11,6 +11,7 @@ import type {
   MapeamentoRetorno,
   ModoLote,
   FichaDisparo,
+  PendenciaAcao,
 } from '@crm/contracts';
 import type { Liberacao } from './marcas';
 
@@ -120,6 +121,7 @@ export interface DetalheAcao {
   whatsapps: number;
   bloqueiosQualidade: string[];
   bloqueiosExportacao: string[];
+  pendencias: PendenciaAcao[];
   jobs: JobPublico[];
   exportacoes: ExportacaoResumo[];
   retornos: {
