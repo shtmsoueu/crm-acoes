@@ -472,8 +472,13 @@ function Canais({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; a
     <Secao titulo="Canais oficiais" ajuda="Links, WhatsApp e telefones que podem aparecer nas mensagens, com fonte e validade.">
       {kit.canais.length === 0 && (
         <Vazio compacto icone={Smartphone} titulo="Nenhum canal oficial" acao={pode ? <a href={`#canal-${kit.id}`} className="crm-btn crm-btn--sec">Cadastrar canal</a> : null}>
-          WhatsApps vigentes entram no rodízio do arquivo de disparo.
+          WhatsApps vigentes e conferidos entram no rodízio do arquivo de disparo.
         </Vazio>
+      )}
+      {kit.canais.some((c) => !c.conferido && !c.encerradoEm) && (
+        <p className="crm-nota">
+          Os canais &quot;A confirmar&quot; vieram da ficha de marca. Confira cada um no site oficial do credor: até lá, eles não vão para o cliente.
+        </p>
       )}
       {kit.canais.length > 0 && (
         <ul className="grid gap-2">
@@ -481,10 +486,16 @@ function Canais({ kit, pode, aoAtualizar }: { kit: KitCompleto; pode: boolean; a
             <li key={c.id} className="flex flex-wrap items-center gap-2">
               <span className="crm-selo">{ROTULO_TIPO_CANAL[c.tipo]}</span>
               <span>{c.valor}</span>
+              {!c.conferido && !c.encerradoEm && <span className="crm-selo crm-selo--atencao">A confirmar</span>}
               <span className="crm-nota">
                 {c.fonte} · desde {data(c.validoDe)}
                 {c.validoAte ? ` até ${data(c.validoAte)}` : ''} · {c.encerradoEm ? 'encerrado' : c.vigente ? 'vigente' : 'fora da validade'}
               </span>
+              {pode && !c.encerradoEm && !c.conferido && (
+                <Botao type="button" secundario disabled={ocupado} onClick={() => void enviar(() => api<KitCompleto>(`/marcas/${kit.id}/canais/${c.id}/conferir`, { metodo: 'POST' }), 'Canal conferido. Ele já pode ir nas mensagens.')}>
+                  Conferi no site oficial
+                </Botao>
+              )}
               {pode && !c.encerradoEm && (
                 <Botao type="button" secundario disabled={ocupado} onClick={() => void enviar(() => api<KitCompleto>(`/marcas/${kit.id}/canais/${c.id}/encerrar`, { metodo: 'POST' }), 'Canal encerrado.')}>
                   Encerrar

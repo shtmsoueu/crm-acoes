@@ -84,6 +84,9 @@ export interface Canal {
   validoAte: string | null;
   encerradoEm: string | null;
   vigente: boolean;
+  /** false = veio da ficha de marca e ainda não foi conferido no site oficial: não vai para o devedor. */
+  conferido: boolean;
+  conferidoEm: string | null;
 }
 
 export interface KitCompleto extends KitResumo {
