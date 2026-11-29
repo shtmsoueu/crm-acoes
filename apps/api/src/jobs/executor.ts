@@ -173,7 +173,7 @@ export class ExecutorJobs {
    * Manutenção periódica: encerra jobs abandonados e remove os arquivos de mailing vencidos
    * (doc 05 §4: "disponível por tempo limitado e depois é removido; só o manifesto é mantido").
    */
-  async manutencao(): Promise<{ abandonados: number; expirados: number }> {
+  async manutencao(): Promise<{ abandonados: number; expirados: number; blacklists: number }> {
     const banco = this.d.banco;
     const abandonados =
       (await banco.pool.query<{ n: number }>('SELECT jobs_encerrar_abandonados() AS n')).rows[0]?.n ?? 0;
@@ -185,16 +185,25 @@ export class ExecutorJobs {
     for (const v of vencidos) {
       const chaves = await banco.comTenant(v.tenant_id, async (c) => {
         const e = (
-          await c.query<{ arquivos: { chave: string | null }[]; excecoes: { chave: string | null } }>(
-            "SELECT arquivos, excecoes FROM action_exports WHERE id = $1 AND status = 'pronta' FOR UPDATE",
+          await c.query<{
+            arquivos: { chave: string | null }[];
+            excecoes: { chave: string | null };
+            ficha: { dados: unknown; arquivo: { chave: string | null } } | null;
+          }>(
+            "SELECT arquivos, excecoes, ficha FROM action_exports WHERE id = $1 AND status = 'pronta' FOR UPDATE",
             [v.id],
           )
         ).rows[0];
         if (!e) return [];
         const semChave = <T extends { chave: string | null }>(a: T) => ({ ...a, chave: null });
         await c.query(
-          "UPDATE action_exports SET status = 'expirada', removido_em = now(), arquivos = $2, excecoes = $3 WHERE id = $1",
-          [v.id, JSON.stringify(e.arquivos.map(semChave)), JSON.stringify(semChave(e.excecoes))],
+          "UPDATE action_exports SET status = 'expirada', removido_em = now(), arquivos = $2, excecoes = $3, ficha = $4 WHERE id = $1",
+          [
+            v.id,
+            JSON.stringify(e.arquivos.map(semChave)),
+            JSON.stringify(semChave(e.excecoes)),
+            e.ficha ? JSON.stringify({ ...e.ficha, arquivo: semChave(e.ficha.arquivo) }) : null,
+          ],
         );
         await auditar(c, {
           tenantId: v.tenant_id,
@@ -203,11 +212,36 @@ export class ExecutorJobs {
           entidade: 'action_export',
           entidadeId: v.id,
         });
-        return [...e.arquivos.map((a) => a.chave), e.excecoes.chave].filter((x): x is string => Boolean(x));
+        return [...e.arquivos.map((a) => a.chave), e.excecoes.chave, e.ficha?.arquivo.chave].filter(
+          (x): x is string => Boolean(x),
+        );
       });
       for (const chave of chaves)
         await this.d.armazenamento.remover(v.tenant_id, chave).catch(() => undefined);
     }
-    return { abandonados, expirados: vencidos.length };
+    // Arquivo de blacklist (telefone;cpf) do retorno: mesmo prazo dos arquivos de mailing.
+    const blacklists = (
+      await banco.pool.query<{ id: string; tenant_id: string }>(
+        'SELECT id, tenant_id FROM retornos_blacklist_expirados(100)',
+      )
+    ).rows;
+    for (const b of blacklists) {
+      const chave = await banco.comTenant(b.tenant_id, async (c) => {
+        const r = (
+          await c.query<{ blacklist: { chave: string | null } }>(
+            'SELECT blacklist FROM retornos WHERE id = $1 FOR UPDATE',
+            [b.id],
+          )
+        ).rows[0];
+        if (!r?.blacklist?.chave) return null;
+        await c.query('UPDATE retornos SET blacklist = $2 WHERE id = $1', [
+          b.id,
+          JSON.stringify({ ...r.blacklist, chave: null }),
+        ]);
+        return r.blacklist.chave;
+      });
+      if (chave) await this.d.armazenamento.remover(b.tenant_id, chave).catch(() => undefined);
+    }
+    return { abandonados, expirados: vencidos.length, blacklists: blacklists.length };
   }
 }

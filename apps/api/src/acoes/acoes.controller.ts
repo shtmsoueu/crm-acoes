@@ -18,16 +18,7 @@ import type {} from 'multer';
 import { AcaoEntrada, ExecutarSegmento, PerfilExportacaoEntrada } from '@crm/contracts';
 import type { Response } from 'express';
 import { z } from 'zod';
-import {
-  ErroApi,
-  HttpStatus,
-  Ip,
-  Publico,
-  Requer,
-  Sessao,
-  ValidacaoZod,
-  type SessaoAtual,
-} from '../comum/http.js';
+import { ErroApi, HttpStatus, Ip, Requer, Sessao, ValidacaoZod, type SessaoAtual } from '../comum/http.js';
 import { TAMANHO_MAXIMO_ARQUIVO } from '../dados/conectores/arquivo.js';
 import { AcoesService } from './acoes.service.js';
 
@@ -36,7 +27,23 @@ const MapeamentoForm = z.object({
   colunaTelefone: z.string().trim().max(128).optional(),
   colunaStatus: z.string().trim().max(128).optional(),
   colunaResposta: z.string().trim().max(128).optional(),
+  colunaCpf: z.string().trim().max(128).optional(),
+  /** Retorno sem ação na URL: a ação vem do CODACAO do arquivo ou é escolhida aqui. */
+  acaoId: z
+    .uuid()
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 });
+
+function exigirArquivo(arquivo: Express.Multer.File | undefined): Express.Multer.File {
+  if (!arquivo)
+    throw new ErroApi(
+      HttpStatus.BAD_REQUEST,
+      'arquivo_ausente',
+      'Envie o arquivo de retorno (CSV, TXT ou XLSX).',
+    );
+  return arquivo;
+}
 
 @Controller('v1')
 export class AcoesController {
@@ -124,13 +131,34 @@ export class AcoesController {
     @Body(new ValidacaoZod(MapeamentoForm)) m: z.infer<typeof MapeamentoForm>,
     @Ip() ip: string | null,
   ) {
-    if (!arquivo)
-      throw new ErroApi(
-        HttpStatus.BAD_REQUEST,
-        'arquivo_ausente',
-        'Envie o arquivo de retorno (CSV ou XLSX).',
-      );
-    return this.acoes.enviarRetorno(s, id, arquivo, m, ip);
+    return this.acoes.enviarRetorno(s, id, exigirArquivo(arquivo), m, ip);
+  }
+
+  /** Item 28: o operador sobe o relatório baixado do Kolmeya; a ação sai do CODACAO do nome do job. */
+  @Post('retornos')
+  @Requer('criar_acao')
+  @HttpCode(202)
+  @UseInterceptors(FileInterceptor('arquivo', { limits: { fileSize: TAMANHO_MAXIMO_ARQUIVO, files: 1 } }))
+  retornoSemAcao(
+    @Sessao() s: SessaoAtual,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
+    @Body(new ValidacaoZod(MapeamentoForm)) m: z.infer<typeof MapeamentoForm>,
+    @Ip() ip: string | null,
+  ) {
+    return this.acoes.enviarRetorno(s, m.acaoId ?? null, exigirArquivo(arquivo), m, ip);
+  }
+
+  @Post('retornos/:id/blacklist/link')
+  @Requer('criar_acao')
+  @HttpCode(200)
+  linkBlacklist(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Ip() ip: string | null) {
+    return this.acoes.pedirDownload(s, { retornoId: id }, ip);
+  }
+
+  @Get('acoes/:id/resultados')
+  @Requer('ver')
+  resultados(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string) {
+    return this.acoes.resultados(s, id);
   }
 
   // ---- Exportação: manifesto e links ------------------------------------
@@ -141,27 +169,30 @@ export class AcoesController {
     return this.acoes.obterExportacao(s, id);
   }
 
-  @Post('exportacoes/:id/links')
+  /** Item 2: link de uso único, 15 min, só para o usuário logado que pediu. */
+  @Post('exportacoes/:id/arquivos/:arquivo/link')
   @Requer('exportar')
   @HttpCode(200)
-  links(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Ip() ip: string | null) {
-    return this.acoes.gerarLinks(s, id, ip);
-  }
-
-  /** URL assinada: sem sessão, validada por HMAC e expiração. */
-  @Publico()
-  @Get('arquivos/:tenant/:id/:arquivo')
-  async baixar(
-    @Param('tenant', uuid) tenant: string,
+  link(
+    @Sessao() s: SessaoAtual,
     @Param('id', uuid) id: string,
     @Param('arquivo') arquivo: string,
-    @Query('expira') expira: string,
-    @Query('assinatura') assinatura: string,
+    @Ip() ip: string | null,
+  ) {
+    return this.acoes.pedirDownload(s, { exportacaoId: id, arquivo }, ip);
+  }
+
+  /** Exige sessão (cookie da mesma origem): o token sozinho não baixa nada. */
+  @Get('downloads/:token')
+  @Requer('ver')
+  async baixar(
+    @Sessao() s: SessaoAtual,
+    @Param('token') token: string,
     @Ip() ip: string | null,
     @Res() res: Response,
   ) {
-    const a = await this.acoes.baixar(tenant, id, arquivo, Number(expira), String(assinatura ?? ''), ip);
-    res.setHeader('Content-Type', `text/csv; charset=${a.codificacao}`);
+    const a = await this.acoes.baixar(s, token, ip);
+    res.setHeader('Content-Type', a.tipo);
     res.setHeader('Content-Disposition', `attachment; filename="${a.nome.replace(/"/g, '')}"`);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -196,6 +227,13 @@ export class AcoesController {
     @Ip() ip: string | null,
   ) {
     return this.acoes.atualizarPerfil(s, id, p, ip);
+  }
+
+  @Post('perfis-exportacao/:id/duplicar')
+  @Requer('exportar')
+  @HttpCode(201)
+  duplicarPerfil(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Ip() ip: string | null) {
+    return this.acoes.duplicarPerfil(s, id, ip);
   }
 
   @Post('perfis-exportacao/:id/arquivar')

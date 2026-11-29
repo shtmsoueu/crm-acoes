@@ -1,7 +1,27 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type {} from 'multer';
-import { ConexaoBdEntrada, CriarSegmento, ExecutarSegmento, NovaVersaoSegmento, ValidarSql, type ResultadoValidacaoSql } from '@crm/contracts';
+import {
+  ConexaoBdEntrada,
+  CriarSegmento,
+  ExecutarSegmento,
+  NovaVersaoSegmento,
+  ValidarSql,
+  type ResultadoValidacaoSql,
+} from '@crm/contracts';
 import { validarSql } from '@crm/sql-guard';
 import { z } from 'zod';
 import { ErroApi, HttpStatus, Ip, Requer, Sessao, ValidacaoZod, type SessaoAtual } from '../comum/http.js';
@@ -13,10 +33,20 @@ export const AtualizarConexao = ConexaoBdEntrada.extend({ senha: z.string().max(
 export const NomeArquivo = z.object({ nome: z.string().trim().min(2).max(80) });
 export const BancosOrigem = z.object({
   itens: z
-    .array(z.object({ codigo: z.string().trim().min(1).max(40), nome: z.string().trim().min(1).max(80), exibirNome: z.boolean() }))
+    .array(
+      z.object({
+        codigo: z.string().trim().min(1).max(40),
+        nome: z.string().trim().min(1).max(80),
+        exibirNome: z.boolean(),
+      }),
+    )
     .max(500),
 });
-export const NovaSupressao = z.object({ tipo: z.enum(['documento', 'telefone', 'email']), valor: z.string().trim().min(3).max(254), motivo: z.string().trim().min(2).max(120) });
+export const NovaSupressao = z.object({
+  tipo: z.enum(['documento', 'telefone', 'email']),
+  valor: z.string().trim().min(3).max(254),
+  motivo: z.string().trim().min(2).max(120),
+});
 const uuid = new ParseUUIDPipe();
 
 @Controller('v1')
@@ -37,13 +67,22 @@ export class DadosController {
   @Post('conexoes')
   @Requer('conexoes_bd')
   @HttpCode(201)
-  criarConexao(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(ConexaoBdEntrada)) d: ConexaoBdEntrada, @Ip() ip: string | null) {
+  criarConexao(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(ConexaoBdEntrada)) d: ConexaoBdEntrada,
+    @Ip() ip: string | null,
+  ) {
     return this.dados.criarConexao(s, d, ip);
   }
 
   @Put('conexoes/:id')
   @Requer('conexoes_bd')
-  atualizarConexao(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(AtualizarConexao)) d: z.infer<typeof AtualizarConexao>, @Ip() ip: string | null) {
+  atualizarConexao(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(AtualizarConexao)) d: z.infer<typeof AtualizarConexao>,
+    @Ip() ip: string | null,
+  ) {
     return this.dados.atualizarConexao(s, id, d, ip);
   }
 
@@ -57,7 +96,8 @@ export class DadosController {
     @Body(new ValidacaoZod(NomeArquivo)) { nome }: z.infer<typeof NomeArquivo>,
     @Ip() ip: string | null,
   ) {
-    if (!arquivo) throw new ErroApi(HttpStatus.BAD_REQUEST, 'arquivo_ausente', 'Envie um arquivo CSV ou XLSX.');
+    if (!arquivo)
+      throw new ErroApi(HttpStatus.BAD_REQUEST, 'arquivo_ausente', 'Envie um arquivo CSV ou XLSX.');
     return this.dados.enviarArquivo(s, nome, arquivo, ip);
   }
 
@@ -95,7 +135,11 @@ export class DadosController {
   @Post('segmentos')
   @Requer('criar_acao')
   @HttpCode(201)
-  criarSegmento(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(CriarSegmento)) d: z.infer<typeof CriarSegmento>, @Ip() ip: string | null) {
+  criarSegmento(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(CriarSegmento)) d: z.infer<typeof CriarSegmento>,
+    @Ip() ip: string | null,
+  ) {
     return this.dados.criarSegmento(s, d, ip);
   }
 
@@ -108,26 +152,28 @@ export class DadosController {
   @Post('segmentos/:id/versoes')
   @Requer('criar_acao')
   @HttpCode(201)
-  novaVersao(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(NovaVersaoSegmento)) d: z.infer<typeof NovaVersaoSegmento>, @Ip() ip: string | null) {
+  novaVersao(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(NovaVersaoSegmento)) d: z.infer<typeof NovaVersaoSegmento>,
+    @Ip() ip: string | null,
+  ) {
     return this.dados.novaVersao(s, id, d, ip);
   }
 
   @Post('segmentos/:id/previa')
   @Requer('criar_acao')
   @HttpCode(200)
-  previa(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(ExecutarSegmento)) d: z.infer<typeof ExecutarSegmento>, @Ip() ip: string | null) {
+  previa(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(ExecutarSegmento)) d: z.infer<typeof ExecutarSegmento>,
+    @Ip() ip: string | null,
+  ) {
     return this.dados.previa(s, id, d, ip);
   }
 
-  /** O snapshot roda no worker: devolve o job (202) e a tela acompanha o progresso em GET /v1/jobs/:id. */
-  @Post('segmentos/:id/snapshots')
-  @Requer('criar_acao')
-  @HttpCode(202)
-  snapshot(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(ExecutarSegmento)) d: z.infer<typeof ExecutarSegmento>, @Ip() ip: string | null) {
-    return this.jobs.enfileirar(s, 'snapshot', { segmentoId: id, parametros: d.parametros, versao: d.versao }, { segmentoId: id }, (c) =>
-      this.dados.validarPedidoSnapshot(c, s, id, d.versao, null, ip),
-    );
-  }
+  // Item 19: o snapshot só nasce pela Ação (POST /v1/acoes/:id/snapshot). No segmento fica só a prévia.
 
   @Get('segmentos/:id/snapshots')
   @Requer('ver')
@@ -151,7 +197,11 @@ export class DadosController {
 
   @Put('bancos-origem')
   @Requer('conexoes_bd')
-  substituirBancos(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(BancosOrigem)) d: z.infer<typeof BancosOrigem>, @Ip() ip: string | null) {
+  substituirBancos(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(BancosOrigem)) d: z.infer<typeof BancosOrigem>,
+    @Ip() ip: string | null,
+  ) {
     return this.dados.substituirBancosOrigem(s, d.itens, ip);
   }
 
@@ -164,7 +214,11 @@ export class DadosController {
   @Post('supressoes')
   @Requer('conexoes_bd')
   @HttpCode(201)
-  adicionarSupressao(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(NovaSupressao)) d: z.infer<typeof NovaSupressao>, @Ip() ip: string | null) {
+  adicionarSupressao(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(NovaSupressao)) d: z.infer<typeof NovaSupressao>,
+    @Ip() ip: string | null,
+  ) {
     return this.dados.adicionarSupressao(s, d, ip);
   }
 

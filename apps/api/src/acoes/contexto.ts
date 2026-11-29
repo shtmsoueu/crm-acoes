@@ -4,13 +4,18 @@
 import {
   descreverJanela,
   hojeBr,
+  horaDentroDaJanela,
+  janelaEfetiva,
   liberacaoExportacao,
+  linkNoDominioOficial,
   situacaoAutorizacao,
   vigenteEm,
   type Fase,
   type JanelaDisparo,
   type LiberacaoExportacao,
+  type ModoLote,
   type PerfilExportacao,
+  type ProdutoKolmeya,
 } from '@crm/contracts';
 import { normalizarTelefoneBr } from '@crm/leads';
 import { marcadoresDoTexto } from '@crm/mailing';
@@ -30,13 +35,18 @@ export interface LinhaAcao {
   estratificar_por: 'faixa_atraso' | 'nenhum';
   data_limite: string | null;
   link: string | null;
+  codigo: string;
+  data_disparo: string | null;
+  hora_inicio: string | null;
+  modo_lote: ModoLote;
   status: 'rascunho' | 'exportada' | 'arquivada';
   criado_em: Date;
   atualizado_em: Date;
 }
 
 export const COLUNAS_ACAO = `id, nome, fase, canal, brand_kit_id, segment_id, snapshot_id, export_profile_id, regra_telefone, max_telefones,
-  estratificar_por, data_limite::text AS data_limite, link, status, criado_em, atualizado_em`;
+  estratificar_por, data_limite::text AS data_limite, link, codigo, data_disparo::text AS data_disparo,
+  to_char(hora_inicio, 'HH24:MI') AS hora_inicio, modo_lote, status, criado_em, atualizado_em`;
 
 export interface VariacaoContexto {
   rotulo: string;
@@ -54,6 +64,20 @@ export interface VariacaoContexto {
 export interface PerfilContexto extends PerfilExportacao {
   id: string;
   arquivado: boolean;
+  /** Perfil fixo do sistema (Kolmeya): só leitura, duplicável. */
+  sistema: boolean;
+  padrao: boolean;
+  aguardandoExemplo: boolean;
+  /** 7 = Leal · 2489 = TELEFONE, NOME, PRODUTO, CODIGO DE BARRAS. null = não é perfil do Kolmeya. */
+  layoutKolmeya: number | null;
+}
+
+export interface CentroCustoContexto {
+  centroId: number;
+  nome: string;
+  produto: ProdutoKolmeya;
+  faixaScore: 2 | 3;
+  removerNaoPerturbe: boolean;
 }
 
 export interface ContextoAcao {
@@ -65,8 +89,12 @@ export interface ContextoAcao {
     arquivado: boolean;
     cores: Record<string, string>;
     janela: JanelaDisparo;
+    dominios: string[];
   };
   liberacao: LiberacaoExportacao;
+  /** Centro de custo do Kolmeya vinculado ao credor (ativo). */
+  centroCusto: CentroCustoContexto | null;
+  precoSms: number;
   autorizadoAte: string | null;
   segmento: { id: string; nome: string };
   snapshot: { id: string; total: number; criadoEm: string; versaoSegmento: number; truncado: boolean } | null;
@@ -94,12 +122,18 @@ interface LinhaPerfil {
   formato_telefone: PerfilExportacao['formatoTelefone'];
   modo_mensagem: PerfilExportacao['modoMensagem'];
   limite_linhas: number;
+  limite_bytes: string | null;
+  sem_aspas: boolean;
   nome_arquivo: string;
   arquivado: boolean;
+  sistema: boolean;
+  padrao: boolean;
+  aguardando_exemplo: boolean;
+  layout_kolmeya: number | null;
 }
 
 export const COLUNAS_PERFIL =
-  'id, nome, plataforma, formato, delimitador, codificacao, cabecalho, colunas, formato_telefone, modo_mensagem, limite_linhas, nome_arquivo, arquivado';
+  'id, nome, plataforma, formato, delimitador, codificacao, cabecalho, colunas, formato_telefone, modo_mensagem, limite_linhas, limite_bytes, sem_aspas, nome_arquivo, arquivado, sistema, padrao, aguardando_exemplo, layout_kolmeya';
 
 export const publicaPerfil = (p: LinhaPerfil): PerfilContexto => ({
   id: p.id,
@@ -113,8 +147,14 @@ export const publicaPerfil = (p: LinhaPerfil): PerfilContexto => ({
   formatoTelefone: p.formato_telefone,
   modoMensagem: p.modo_mensagem,
   limiteLinhas: p.limite_linhas,
+  limiteBytes: p.limite_bytes === null ? null : Number(p.limite_bytes),
+  semAspas: p.sem_aspas,
   nomeArquivo: p.nome_arquivo,
   arquivado: p.arquivado,
+  sistema: p.sistema,
+  padrao: p.padrao,
+  aguardandoExemplo: p.aguardando_exemplo,
+  layoutKolmeya: p.layout_kolmeya,
 });
 
 export async function carregarPerfil(c: pg.PoolClient, id: string): Promise<PerfilContexto | null> {
@@ -138,10 +178,29 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
       arquivado: boolean;
       cores: Record<string, string>;
       janela_disparo: JanelaDisparo;
-    }>('SELECT id, nome, tipo, arquivado, cores, janela_disparo FROM brand_kits WHERE id = $1', [
-      acao.brand_kit_id,
-    ])
+      dominios_permitidos: string[];
+    }>(
+      'SELECT id, nome, tipo, arquivado, cores, janela_disparo, dominios_permitidos FROM brand_kits WHERE id = $1',
+      [acao.brand_kit_id],
+    )
   ).rows[0]!;
+  const centro = (
+    await c.query<{
+      centro_id: number;
+      nome: string;
+      produto: ProdutoKolmeya;
+      faixa_score: 2 | 3;
+      remover_nao_perturbe: boolean;
+    }>(
+      // Centro fictício (semente) nunca libera a exportação: o id precisa ser o conferido no Kolmeya.
+      'SELECT centro_id, nome, produto, faixa_score, remover_nao_perturbe FROM kolmeya_centros_custo WHERE brand_kit_id = $1 AND ativo AND NOT ficticio',
+      [kit.id],
+    )
+  ).rows[0];
+  const precoSms = Number(
+    (await c.query<{ preco_sms: string }>('SELECT preco_sms FROM tenants WHERE id = app_tenant_id()')).rows[0]
+      ?.preco_sms ?? 0.047,
+  );
   const auts = (
     await c.query<{ vigencia_inicio: string; vigencia_fim: string; revogada_em: Date | null }>(
       'SELECT vigencia_inicio::text AS vigencia_inicio, vigencia_fim::text AS vigencia_fim, revogada_em FROM brand_kit_autorizacoes WHERE brand_kit_id = $1',
@@ -224,13 +283,11 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
   for (const v of variacoes) {
     if (v.status !== 'aprovada')
       bq.push(`O texto ${v.codigo} v${v.versao} não está aprovado (só texto aprovado exporta).`);
-    if (v.fase !== acao.fase) bq.push(`O texto ${v.codigo} é de outra fase da régua (DC-04).`);
+    if (v.fase !== acao.fase) bq.push(`O texto ${v.codigo} é de outra fase da régua.`);
     if (v.brandKitId !== acao.brand_kit_id) bq.push(`O texto ${v.codigo} é de outro credor.`);
   }
   if ((marcadores.has('whatsapp') || campos.has('whatsapp')) && whatsapps.length === 0) {
-    bq.push(
-      'O texto usa {whatsapp}, mas o Brand Kit não tem WhatsApp vigente (cadastre em Marcas → Canais).',
-    );
+    bq.push('O texto usa {whatsapp}, mas o credor não tem WhatsApp vigente (cadastre em Marcas → Canais).');
   }
   if (
     (marcadores.has('data_limite') || marcadores.has('data') || campos.has('data_limite')) &&
@@ -239,10 +296,39 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
     bq.push('O texto usa {data_limite}: informe a data limite da ação.');
   }
 
+  // Item 1: link só nos domínios oficiais do credor. Sem domínio cadastrado = bloqueado.
+  const usaLink = marcadores.has('link') || campos.has('link') || Boolean(acao.link);
+  if (usaLink && kit.dominios_permitidos.length === 0)
+    bq.push(
+      'O texto usa link, mas o credor não tem domínio oficial cadastrado (Marcas → Identidade → Domínios).',
+    );
+  else if (acao.link && !linkNoDominioOficial(acao.link, kit.dominios_permitidos))
+    bq.push('O link da ação está fora do domínio oficial do credor.');
+
   const be = [...bq];
   if (!liberacao.liberada) be.push(liberacao.motivo ?? 'Marca sem autorização de uso.');
   if (!perfil) be.push('Escolha o perfil de exportação da plataforma.');
   else if (perfil.arquivado) be.push('O perfil de exportação foi arquivado. Escolha outro.');
+
+  // Item 4: janela do credor obrigatória, sempre limitada a 08:00–20:00 (regra do Kolmeya).
+  const efetiva = janelaEfetiva(kit.janela_disparo);
+  if (efetiva.length === 0)
+    be.push('O credor não tem janela de disparo entre 08:00 e 20:00 (Marcas → Janela de disparo).');
+  else if (
+    acao.data_disparo &&
+    acao.hora_inicio &&
+    !horaDentroDaJanela(efetiva, acao.data_disparo, acao.hora_inicio)
+  )
+    be.push(
+      `O início ${acao.hora_inicio} fica fora da janela de disparo nesse dia (${descreverJanela(efetiva)}).`,
+    );
+
+  // Item 25: perfil do Kolmeya exige centro de custo vinculado (sem ele, o envio cai no "Corporativo").
+  if (perfil?.layoutKolmeya) {
+    if (!centro)
+      be.push('O credor não tem centro de custo do Kolmeya ativo e conferido (Configurações → Kolmeya).');
+    if (!acao.data_disparo || !acao.hora_inicio) be.push('Informe o dia e o horário de início do disparo.');
+  }
 
   return {
     acao,
@@ -253,8 +339,19 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
       arquivado: kit.arquivado,
       cores: kit.cores,
       janela: kit.janela_disparo,
+      dominios: kit.dominios_permitidos,
     },
     liberacao,
+    centroCusto: centro
+      ? {
+          centroId: centro.centro_id,
+          nome: centro.nome,
+          produto: centro.produto,
+          faixaScore: centro.faixa_score,
+          removerNaoPerturbe: centro.remover_nao_perturbe,
+        }
+      : null,
+    precoSms,
     autorizadoAte: situacao.vigenteAte,
     segmento,
     snapshot: snap
@@ -269,7 +366,7 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
     variacoes,
     perfil,
     whatsapps,
-    janelaTexto: descreverJanela(kit.janela_disparo),
+    janelaTexto: descreverJanela(janelaEfetiva(kit.janela_disparo)),
     marcadores,
     bloqueiosQualidade: [...new Set(bq)],
     bloqueiosExportacao: [...new Set(be)],

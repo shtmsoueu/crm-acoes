@@ -21,7 +21,8 @@ import { MarcasService, type ContextoKit } from '../marcas/marcas.service.js';
 
 export const LLM = Symbol('LLM');
 
-const naoEncontrada = () => new ErroApi(HttpStatus.NOT_FOUND, 'nao_encontrado', 'Fraseologia não encontrada.');
+const naoEncontrada = () =>
+  new ErroApi(HttpStatus.NOT_FOUND, 'nao_encontrado', 'Fraseologia não encontrada.');
 
 interface LinhaFraseologia {
   id: string;
@@ -98,11 +99,23 @@ export class FraseologiaService {
   ) {}
 
   /** Regras do kit + pior caso do tenant + variáveis do segmento: tudo o que o validador precisa. */
-  private async contexto(c: pg.PoolClient, s: SessaoAtual, brandKitId: string, fase: Fase, segmentoId: string | null): Promise<Contexto> {
+  private async contexto(
+    c: pg.PoolClient,
+    s: SessaoAtual,
+    brandKitId: string,
+    fase: Fase,
+    segmentoId: string | null,
+    objetivo: Objetivo | null = null,
+  ): Promise<Contexto> {
     const kit = await this.marcas.contextoKit(c, s, brandKitId);
+    // Texto de cobrança é sempre de um credor: o kit de Tenant é a própria assessoria (item 20).
+    if (kit.kit.tipo !== 'credor')
+      throw new ErroApi(HttpStatus.BAD_REQUEST, 'kit_nao_credor', 'Escolha o Brand Kit de um credor.');
     let variaveisDisponiveis: string[] | undefined;
     if (segmentoId) {
-      const r = await c.query<{ mapeamento: { campos: Record<string, string>; fixos: Record<string, string> } }>(
+      const r = await c.query<{
+        mapeamento: { campos: Record<string, string>; fixos: Record<string, string> };
+      }>(
         `SELECT v.definicao -> 'mapeamento' AS mapeamento FROM segments s JOIN segment_versions v ON v.segment_id = s.id AND v.numero = s.versao_atual WHERE s.id = $1`,
         [segmentoId],
       );
@@ -112,39 +125,78 @@ export class FraseologiaService {
     const valoresPiorCaso = await this.valoresPiorCaso(c);
     const validacao: ContextoValidacao = {
       fase,
+      objetivo,
       remetentes: [kit.kit.nome, ...(kit.nomeAssessoria ? [kit.nomeAssessoria] : [])],
       dominiosPermitidos: kit.kit.dominiosPermitidos,
-      palavrasProibidas: [...kit.kit.palavrasProibidas, ...kit.regras.filter((r) => r.tipo === 'evitar').map((r) => r.termo)],
+      palavrasProibidas: [
+        ...kit.kit.palavrasProibidas,
+        ...kit.regras.filter((r) => r.tipo === 'evitar').map((r) => r.termo),
+      ],
       ofertasVigentes: kit.ofertasVigentes.map((o) => ({ tipo: o.tipo, valor: o.valor })),
       variaveisDisponiveis,
       valoresPiorCaso,
     };
-    return { kit, validacao, variaveis: variaveisDisponiveis ?? ['primeiro_nome', 'cpf_final', 'valor_proposta', 'valor_divida', 'data_limite', 'link', 'whatsapp'] };
+    return {
+      kit,
+      validacao,
+      variaveis: variaveisDisponiveis ?? [
+        'primeiro_nome',
+        'cpf_final',
+        'valor_proposta',
+        'valor_divida',
+        'data_limite',
+        'link',
+        'whatsapp',
+      ],
+    };
   }
 
   /** P38: o pior caso de {banco_origem} é o maior nome exibível do mapeamento do tenant. Vai também para o simulador. */
   private async valoresPiorCaso(c: pg.PoolClient): Promise<Record<string, string> | undefined> {
-    const bancos = (await c.query<MapeamentoBancoOrigem>('SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem')).rows;
+    const bancos = (
+      await c.query<MapeamentoBancoOrigem>(
+        'SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem',
+      )
+    ).rows;
     const maior = maiorNomeBancoOrigem(bancos);
     return maior ? { banco_origem: maior } : undefined;
   }
 
   private async codigosExistentes(c: pg.PoolClient): Promise<string[]> {
-    return (await c.query<{ codigo: string }>('SELECT DISTINCT codigo FROM fraseologias')).rows.map((r) => r.codigo);
+    return (await c.query<{ codigo: string }>('SELECT DISTINCT codigo FROM fraseologias')).rows.map(
+      (r) => r.codigo,
+    );
   }
 
-  async validar(s: SessaoAtual, d: { brandKitId: string; fase: Fase; texto: string; segmentoId: string | null }) {
+  async validar(
+    s: SessaoAtual,
+    d: {
+      brandKitId: string;
+      fase: Fase;
+      objetivo: Objetivo | null;
+      texto: string;
+      segmentoId: string | null;
+    },
+  ) {
     return this.banco.comTenant(s.tenantId, async (c) => {
-      const ctx = await this.contexto(c, s, d.brandKitId, d.fase, d.segmentoId);
+      const ctx = await this.contexto(c, s, d.brandKitId, d.fase, d.segmentoId, d.objetivo);
       const texto = transliterarPtBr(d.texto);
-      return { texto, validacao: validarFraseologia(texto, ctx.validacao), valoresPiorCaso: ctx.validacao.valoresPiorCaso ?? null };
+      return {
+        texto,
+        validacao: validarFraseologia(texto, ctx.validacao),
+        valoresPiorCaso: ctx.validacao.valoresPiorCaso ?? null,
+      };
     });
   }
 
   /** Doc 04 §5: gera, valida por código e regenera com feedback. Nada é gravado até alguém salvar. */
-  async gerar(s: SessaoAtual, d: { brandKitId: string; fase: Fase; objetivo: Objetivo; segmentoId: string | null; quantidade: number }, ip: string | null) {
+  async gerar(
+    s: SessaoAtual,
+    d: { brandKitId: string; fase: Fase; objetivo: Objetivo; segmentoId: string | null; quantidade: number },
+    ip: string | null,
+  ) {
     const preparo = await this.banco.comTenant(s.tenantId, async (c) => {
-      const ctx = await this.contexto(c, s, d.brandKitId, d.fase, d.segmentoId);
+      const ctx = await this.contexto(c, s, d.brandKitId, d.fase, d.segmentoId, d.objetivo);
       // Few-shot: fraseologias aprovadas do mesmo credor e objetivo (só modelos com placeholders).
       const exemplos = (
         await c.query<{ texto: string }>(
@@ -176,7 +228,11 @@ export class FraseologiaService {
         },
       });
     } catch (e) {
-      throw new ErroApi(HttpStatus.BAD_GATEWAY, 'llm_falhou', `Não foi possível gerar agora: ${(e as Error).message}`);
+      throw new ErroApi(
+        HttpStatus.BAD_GATEWAY,
+        'llm_falhou',
+        `Não foi possível gerar agora: ${(e as Error).message}`,
+      );
     }
 
     await this.banco.comTenant(s.tenantId, async (c) => {
@@ -184,7 +240,14 @@ export class FraseologiaService {
         await c.query(
           `INSERT INTO usage_events (tenant_id, user_id, tipo, provedor, modelo, tokens_entrada, tokens_saida, metadados)
            VALUES (app_tenant_id(), $1, 'llm_fraseologia', $2, $3, $4, $5, $6)`,
-          [s.usuarioId, uso.provedor, uso.modelo, uso.tokensEntrada, uso.tokensSaida, JSON.stringify({ brandKit: d.brandKitId, fase: d.fase, objetivo: d.objetivo })],
+          [
+            s.usuarioId,
+            uso.provedor,
+            uso.modelo,
+            uso.tokensEntrada,
+            uso.tokensSaida,
+            JSON.stringify({ brandKit: d.brandKitId, fase: d.fase, objetivo: d.objetivo }),
+          ],
         );
       }
       await auditar(c, {
@@ -194,7 +257,13 @@ export class FraseologiaService {
         entidade: 'brand_kit',
         entidadeId: d.brandKitId,
         ip,
-        metadados: { fase: d.fase, objetivo: d.objetivo, provedor: this.llm.nome, tentativas: resultado.tentativas, variacoes: resultado.variacoes.length },
+        metadados: {
+          fase: d.fase,
+          objetivo: d.objetivo,
+          provedor: this.llm.nome,
+          tentativas: resultado.tentativas,
+          variacoes: resultado.variacoes.length,
+        },
       });
     });
 
@@ -204,12 +273,25 @@ export class FraseologiaService {
       falhas: resultado.falhas,
       variaveis: ctx.variaveis,
       valoresPiorCaso: ctx.validacao.valoresPiorCaso ?? null,
-      variacoes: resultado.variacoes.map((v, i) => ({ ...v, codigoSugerido: sugerirCodigo(d.fase, preparo.codigos, i + 1) })),
+      variacoes: resultado.variacoes.map((v, i) => ({
+        ...v,
+        codigoSugerido: sugerirCodigo(ctx.kit.kit.prefixoCodigo, d.fase, preparo.codigos, i + 1),
+      })),
     };
   }
 
-  async sugerirCodigo(s: SessaoAtual, fase: Fase) {
-    return this.banco.comTenant(s.tenantId, async (c) => ({ codigo: sugerirCodigo(fase, await this.codigosExistentes(c)) }));
+  async sugerirCodigo(s: SessaoAtual, fase: Fase, brandKitId: string | null) {
+    return this.banco.comTenant(s.tenantId, async (c) => {
+      const prefixo = brandKitId
+        ? ((
+            await c.query<{ prefixo_codigo: string | null }>(
+              'SELECT prefixo_codigo FROM brand_kits WHERE id = $1',
+              [brandKitId],
+            )
+          ).rows[0]?.prefixo_codigo ?? null)
+        : null;
+      return { codigo: sugerirCodigo(prefixo, fase, await this.codigosExistentes(c)) };
+    });
   }
 
   private async linha(c: pg.PoolClient, id: string): Promise<LinhaFraseologia> {
@@ -220,31 +302,74 @@ export class FraseologiaService {
 
   async criar(
     s: SessaoAtual,
-    d: { brandKitId: string; fase: Fase; objetivo: Objetivo; codigo: string; texto: string; origem: OrigemFraseologia; segmentoId: string | null },
+    d: {
+      brandKitId: string;
+      fase: Fase;
+      objetivo: Objetivo;
+      codigo: string;
+      texto: string;
+      origem: OrigemFraseologia;
+      segmentoId: string | null;
+    },
     ip: string | null,
   ) {
     const id = await this.banco.comTenant(s.tenantId, async (c) => {
-      const ctx = await this.contexto(c, s, d.brandKitId, d.fase, d.segmentoId);
+      const ctx = await this.contexto(c, s, d.brandKitId, d.fase, d.segmentoId, d.objetivo);
       const texto = transliterarPtBr(d.texto).trim();
       const validacao = validarFraseologia(texto, ctx.validacao);
       const r = await c
         .query<{ id: string }>(
           `INSERT INTO fraseologias (tenant_id, familia_id, versao, codigo, brand_kit_id, fase, objetivo, segment_id, texto, origem, status_validador, validacao, criado_por)
            VALUES (app_tenant_id(), $1, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-          [randomUUID(), d.codigo, d.brandKitId, d.fase, d.objetivo, d.segmentoId, texto, d.origem, validacao.status, JSON.stringify(validacao), s.usuarioId],
+          [
+            randomUUID(),
+            d.codigo,
+            d.brandKitId,
+            d.fase,
+            d.objetivo,
+            d.segmentoId,
+            texto,
+            d.origem,
+            validacao.status,
+            JSON.stringify(validacao),
+            s.usuarioId,
+          ],
         )
         .catch((e: { code?: string }) => {
-          if (e.code === '23505') throw new ErroApi(HttpStatus.CONFLICT, 'codigo_em_uso', `O código ${d.codigo} já está em uso. Cada texto tem um código próprio (DF-02).`);
+          if (e.code === '23505')
+            throw new ErroApi(
+              HttpStatus.CONFLICT,
+              'codigo_em_uso',
+              `O código ${d.codigo} já está em uso. Cada texto tem um código próprio.`,
+            );
           throw e;
         });
       const novo = r.rows[0]!.id;
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'fraseologia.criada', entidade: 'fraseologia', entidadeId: novo, ip, metadados: { codigo: d.codigo, origem: d.origem, validador: validacao.status } });
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'fraseologia.criada',
+        entidade: 'fraseologia',
+        entidadeId: novo,
+        ip,
+        metadados: { codigo: d.codigo, origem: d.origem, validador: validacao.status },
+      });
       return novo;
     });
     return this.obter(s, id);
   }
 
-  async listar(s: SessaoAtual, f: { brandKitId?: string; objetivo?: Objetivo; status?: StatusFraseologia; fase?: Fase; busca?: string; vigentes?: boolean }) {
+  async listar(
+    s: SessaoAtual,
+    f: {
+      brandKitId?: string;
+      objetivo?: Objetivo;
+      status?: StatusFraseologia;
+      fase?: Fase;
+      busca?: string;
+      vigentes?: boolean;
+    },
+  ) {
     return this.banco.comTenant(s.tenantId, async (c) => {
       // Biblioteca: a última versão de cada código. `vigentes`: a última versão APROVADA de cada código (P50: ela
       // vale até a seguinte ser aprovada, mesmo com uma versão nova em rascunho), para escolher texto na Ação.
@@ -266,7 +391,10 @@ export class FraseologiaService {
         p.push(`%${f.busca.replace(/[%_\\]/g, (m) => `\\${m}`)}%`);
         where.push(`(f.codigo ILIKE $${p.length} OR f.texto ILIKE $${p.length})`);
       }
-      const r = await c.query<LinhaFraseologia>(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY f.atualizado_em DESC LIMIT 500`, p);
+      const r = await c.query<LinhaFraseologia>(
+        `${SELECT} WHERE ${where.join(' AND ')} ORDER BY f.atualizado_em DESC LIMIT 500`,
+        p,
+      );
       return r.rows.map(publica);
     });
   }
@@ -274,8 +402,16 @@ export class FraseologiaService {
   async obter(s: SessaoAtual, id: string) {
     return this.banco.comTenant(s.tenantId, async (c) => {
       const f = await this.linha(c, id);
-      const versoes = (await c.query<LinhaFraseologia>(`${SELECT} WHERE f.familia_id = $1 ORDER BY f.versao DESC`, [f.familia_id])).rows;
-      return { ...publica(f), versoes: versoes.map(publica), valoresPiorCaso: (await this.valoresPiorCaso(c)) ?? null };
+      const versoes = (
+        await c.query<LinhaFraseologia>(`${SELECT} WHERE f.familia_id = $1 ORDER BY f.versao DESC`, [
+          f.familia_id,
+        ])
+      ).rows;
+      return {
+        ...publica(f),
+        versoes: versoes.map(publica),
+        valoresPiorCaso: (await this.valoresPiorCaso(c)) ?? null,
+      };
     });
   }
 
@@ -284,22 +420,60 @@ export class FraseologiaService {
     const alvo = await this.banco.comTenant(s.tenantId, async (c) => {
       const f = await this.linha(c, id);
       if (!f.ultima) throw new ErroApi(HttpStatus.CONFLICT, 'versao_antiga', 'Edite a versão mais recente.');
-      if (f.status === 'em_revisao') throw new ErroApi(HttpStatus.CONFLICT, 'em_revisao', 'Texto em revisão: aguarde a decisão do aprovador.');
-      const ctx = await this.contexto(c, s, f.brand_kit_id, f.fase, f.segment_id);
+      if (f.status === 'em_revisao')
+        throw new ErroApi(
+          HttpStatus.CONFLICT,
+          'em_revisao',
+          'Texto em revisão: aguarde a decisão do aprovador.',
+        );
+      const ctx = await this.contexto(c, s, f.brand_kit_id, f.fase, f.segment_id, f.objetivo);
       const texto = transliterarPtBr(textoBruto).trim();
       const validacao = validarFraseologia(texto, ctx.validacao);
       if (f.status === 'aprovada') {
         const r = await c.query<{ id: string }>(
           `INSERT INTO fraseologias (tenant_id, familia_id, versao, codigo, brand_kit_id, fase, objetivo, segment_id, texto, origem, status_validador, validacao, criado_por)
            VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, 'manual', $9, $10, $11) RETURNING id`,
-          [f.familia_id, f.versao + 1, f.codigo, f.brand_kit_id, f.fase, f.objetivo, f.segment_id, texto, validacao.status, JSON.stringify(validacao), s.usuarioId],
+          [
+            f.familia_id,
+            f.versao + 1,
+            f.codigo,
+            f.brand_kit_id,
+            f.fase,
+            f.objetivo,
+            f.segment_id,
+            texto,
+            validacao.status,
+            JSON.stringify(validacao),
+            s.usuarioId,
+          ],
         );
         const nova = r.rows[0]!.id;
-        await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'fraseologia.nova_versao', entidade: 'fraseologia', entidadeId: nova, ip, metadados: { codigo: f.codigo, versao: f.versao + 1 } });
+        await auditar(c, {
+          tenantId: s.tenantId,
+          usuarioId: s.usuarioId,
+          acao: 'fraseologia.nova_versao',
+          entidade: 'fraseologia',
+          entidadeId: nova,
+          ip,
+          metadados: { codigo: f.codigo, versao: f.versao + 1 },
+        });
         return nova;
       }
-      await c.query(`UPDATE fraseologias SET texto = $2, status = 'rascunho', status_validador = $3, validacao = $4, atualizado_em = now() WHERE id = $1`, [id, texto, validacao.status, JSON.stringify(validacao)]);
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'fraseologia.editada', entidade: 'fraseologia', entidadeId: id, ip, metadados: { codigo: f.codigo, versao: f.versao } });
+      // Quem editou entra na lista: não pode aprovar esta versão (item 3).
+      await c.query(
+        `UPDATE fraseologias SET texto = $2, status = 'rascunho', status_validador = $3, validacao = $4,
+           editado_por = CASE WHEN $5::uuid = ANY(editado_por) THEN editado_por ELSE array_append(editado_por, $5::uuid) END, atualizado_em = now() WHERE id = $1`,
+        [id, texto, validacao.status, JSON.stringify(validacao), s.usuarioId],
+      );
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'fraseologia.editada',
+        entidade: 'fraseologia',
+        entidadeId: id,
+        ip,
+        metadados: { codigo: f.codigo, versao: f.versao },
+      });
       return id;
     });
     return this.obter(s, alvo);
@@ -309,15 +483,34 @@ export class FraseologiaService {
   async enviar(s: SessaoAtual, id: string, ip: string | null) {
     await this.banco.comTenant(s.tenantId, async (c) => {
       const f = await this.linha(c, id);
-      if (!f.ultima || (f.status !== 'rascunho' && f.status !== 'reprovada')) throw new ErroApi(HttpStatus.CONFLICT, 'estado_invalido', 'Só rascunhos (ou reprovadas editadas) vão para revisão.');
-      const ctx = await this.contexto(c, s, f.brand_kit_id, f.fase, f.segment_id);
+      if (!f.ultima || (f.status !== 'rascunho' && f.status !== 'reprovada'))
+        throw new ErroApi(
+          HttpStatus.CONFLICT,
+          'estado_invalido',
+          'Só rascunhos (ou reprovadas editadas) vão para revisão.',
+        );
+      const ctx = await this.contexto(c, s, f.brand_kit_id, f.fase, f.segment_id, f.objetivo);
       const validacao = validarFraseologia(f.texto, ctx.validacao);
-      if (validacao.bloqueante) throw new ErroApi(HttpStatus.UNPROCESSABLE_ENTITY, 'validador_barrou', `O validador barrou o texto (${validacao.status}). Corrija antes de enviar.`, validacao);
+      if (validacao.bloqueante)
+        throw new ErroApi(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'validador_barrou',
+          `O validador barrou o texto (${validacao.status}). Corrija antes de enviar.`,
+          validacao,
+        );
       await c.query(
         `UPDATE fraseologias SET status = 'em_revisao', status_validador = $2, validacao = $3, enviado_revisao_por = $4, enviado_revisao_em = now(), atualizado_em = now() WHERE id = $1`,
         [id, validacao.status, JSON.stringify(validacao), s.usuarioId],
       );
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'fraseologia.enviada_revisao', entidade: 'fraseologia', entidadeId: id, ip, metadados: { codigo: f.codigo, versao: f.versao } });
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'fraseologia.enviada_revisao',
+        entidade: 'fraseologia',
+        entidadeId: id,
+        ip,
+        metadados: { codigo: f.codigo, versao: f.versao },
+      });
     });
     return this.obter(s, id);
   }
@@ -329,17 +522,40 @@ export class FraseologiaService {
   async aprovar(s: SessaoAtual, id: string, justificativa: string | null, ip: string | null) {
     await this.banco.comTenant(s.tenantId, async (c) => {
       const f = await this.linha(c, id);
-      if (f.status !== 'em_revisao') throw new ErroApi(HttpStatus.CONFLICT, 'estado_invalido', 'Só textos em revisão podem ser aprovados.');
-      const ctx = await this.contexto(c, s, f.brand_kit_id, f.fase, f.segment_id);
+      if (f.status !== 'em_revisao')
+        throw new ErroApi(
+          HttpStatus.CONFLICT,
+          'estado_invalido',
+          'Só textos em revisão podem ser aprovados.',
+        );
+      await this.conferirOutraPessoa(c, s, id);
+      const ctx = await this.contexto(c, s, f.brand_kit_id, f.fase, f.segment_id, f.objetivo);
       const validacao = validarFraseologia(f.texto, ctx.validacao);
-      if (validacao.bloqueante) throw new ErroApi(HttpStatus.UNPROCESSABLE_ENTITY, 'validador_barrou', `O validador barrou o texto (${validacao.status}). Não é possível aprovar.`, validacao);
+      if (validacao.bloqueante)
+        throw new ErroApi(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'validador_barrou',
+          `O validador barrou o texto (${validacao.status}). Não é possível aprovar.`,
+          validacao,
+        );
       if (validacao.exigeJustificativa && (justificativa?.trim().length ?? 0) < 10) {
-        throw new ErroApi(HttpStatus.UNPROCESSABLE_ENTITY, 'justificativa_obrigatoria', 'O validador deixou alertas: registre uma justificativa (mínimo 10 caracteres) para aprovar.', validacao);
+        throw new ErroApi(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'justificativa_obrigatoria',
+          'O validador deixou alertas: registre uma justificativa (mínimo 10 caracteres) para aprovar.',
+          validacao,
+        );
       }
       await c.query(
         `UPDATE fraseologias SET status = 'aprovada', status_validador = $2, validacao = $3, justificativa = $4, comentario_decisao = NULL,
            decidido_por = $5, decidido_em = now(), atualizado_em = now() WHERE id = $1`,
-        [id, validacao.status, JSON.stringify(validacao), validacao.exigeJustificativa ? justificativa : null, s.usuarioId],
+        [
+          id,
+          validacao.status,
+          JSON.stringify(validacao),
+          validacao.exigeJustificativa ? justificativa : null,
+          s.usuarioId,
+        ],
       );
       await auditar(c, {
         tenantId: s.tenantId,
@@ -348,18 +564,56 @@ export class FraseologiaService {
         entidade: 'fraseologia',
         entidadeId: id,
         ip,
-        metadados: { codigo: f.codigo, versao: f.versao, alertas: validacao.alertas.map((a) => a.codigo), justificativa: validacao.exigeJustificativa ? justificativa : null },
+        metadados: {
+          codigo: f.codigo,
+          versao: f.versao,
+          alertas: validacao.alertas.map((a) => a.codigo),
+          justificativa: validacao.exigeJustificativa ? justificativa : null,
+        },
       });
     });
     return this.obter(s, id);
   }
 
+  /** Item 3: quem criou ou editou a versão não a aprova (regra do tenant, ligada por padrão). */
+  private async conferirOutraPessoa(c: pg.PoolClient, s: SessaoAtual, id: string) {
+    const r = (
+      await c.query<{ ligada: boolean; autor: boolean }>(
+        `SELECT t.aprovacao_outra_pessoa AS ligada, (f.criado_por = $2 OR $2 = ANY(f.editado_por)) AS autor
+           FROM fraseologias f JOIN tenants t ON t.id = f.tenant_id WHERE f.id = $1`,
+        [id, s.usuarioId],
+      )
+    ).rows[0];
+    if (r?.ligada && r.autor)
+      throw new ErroApi(
+        HttpStatus.FORBIDDEN,
+        'aprovacao_outra_pessoa',
+        'Você criou ou editou este texto: outra pessoa precisa aprovar. (A regra pode ser desligada em Configurações > Empresa.)',
+      );
+  }
+
   async reprovar(s: SessaoAtual, id: string, comentario: string, ip: string | null) {
     await this.banco.comTenant(s.tenantId, async (c) => {
       const f = await this.linha(c, id);
-      if (f.status !== 'em_revisao') throw new ErroApi(HttpStatus.CONFLICT, 'estado_invalido', 'Só textos em revisão podem ser reprovados.');
-      await c.query(`UPDATE fraseologias SET status = 'reprovada', comentario_decisao = $2, decidido_por = $3, decidido_em = now(), atualizado_em = now() WHERE id = $1`, [id, comentario, s.usuarioId]);
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'fraseologia.reprovada', entidade: 'fraseologia', entidadeId: id, ip, metadados: { codigo: f.codigo, versao: f.versao, comentario } });
+      if (f.status !== 'em_revisao')
+        throw new ErroApi(
+          HttpStatus.CONFLICT,
+          'estado_invalido',
+          'Só textos em revisão podem ser reprovados.',
+        );
+      await c.query(
+        `UPDATE fraseologias SET status = 'reprovada', comentario_decisao = $2, decidido_por = $3, decidido_em = now(), atualizado_em = now() WHERE id = $1`,
+        [id, comentario, s.usuarioId],
+      );
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'fraseologia.reprovada',
+        entidade: 'fraseologia',
+        entidadeId: id,
+        ip,
+        metadados: { codigo: f.codigo, versao: f.versao, comentario },
+      });
     });
     return this.obter(s, id);
   }

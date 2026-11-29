@@ -5,9 +5,12 @@
 // "contagens do manifesto = linhas do arquivo + exceções").
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  hojeBr,
+  linkNoDominioOficial,
   ROTULO_FASE,
   ROTULO_MOTIVO_EXCECAO,
   type CampoMailing,
+  type FichaDisparo,
   type LeadCanonico,
   type MotivoExcecao,
   type QualidadeLote,
@@ -18,14 +21,20 @@ import {
   codificar,
   cpfFinal,
   criarDistribuidorAB,
+  fichaMarkdown,
   formatarDataCurta,
   formatarMoeda,
   formatarTelefone,
   formatarTelefoneVisivel,
   linhaCsv,
   mesclarTexto,
+  montarFicha,
   nomeArquivo,
+  soDigitos,
+  telefoneKolmeya,
+  temDelimitadorOuAspas,
 } from '@crm/mailing';
+import { transliterarPtBr } from '@crm/sms-counter';
 import type pg from 'pg';
 import Cursor from 'pg-cursor';
 import { auditar } from '../auditoria/auditoria.js';
@@ -53,6 +62,15 @@ export interface ArquivoMailing {
   linhas: number;
   bytes: number;
   sha256: string;
+  /** Variação e Cod_Modelo do arquivo (item 24: uma variação = um arquivo). */
+  variacao?: string;
+  codModelo?: string;
+}
+
+/** Ficha de disparo guardada com a exportação (item 26): os dados (tela) e o .md (download). */
+export interface FichaGuardada {
+  dados: FichaDisparo;
+  arquivo: ArquivoMailing;
 }
 
 export interface ResultadoMailing {
@@ -134,7 +152,10 @@ class Execucao {
   private readonly variacoes: Map<string, ContextoAcao['variacoes'][number]>;
   private readonly ab;
   private readonly precisaCpf: boolean;
-  private readonly hoje = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  /** Data do nome do arquivo em America/Sao_Paulo (item 6). */
+  private readonly hoje = hojeBr().replace(/-/g, '');
+  private readonly usaLink: boolean;
+  private readonly kolmeya: boolean;
   private readonly vistos = new Set<string>();
   private whatsappIndice = 0;
 
@@ -149,11 +170,13 @@ class Execucao {
   private maior: QualidadeLote['maiorMensagem'] = null;
   private readonly amostra: QualidadeLote['amostra'] = [];
 
-  // arquivo
-  private parte: string[] = [];
-  private partesLinhas = 0;
-  /** Partes que atingiram o limite de linhas do perfil, esperando a gravação (assíncrona). */
-  private readonly prontas: { conteudo: string[]; linhas: number }[] = [];
+  // arquivo: uma parte aberta POR VARIAÇÃO (item 24); fecha no limite de linhas ou de bytes do perfil.
+  private readonly abertas = new Map<
+    string,
+    { conteudo: string[]; linhas: number; bytes: number; seq: number }
+  >();
+  /** Partes cheias, esperando a gravação (assíncrona). */
+  private readonly prontas: { variacao: string; conteudo: string[]; linhas: number; seq: number }[] = [];
   private readonly arquivos: ArquivoMailing[] = [];
   private readonly gravados: string[] = [];
   private readonly rastreio: {
@@ -179,8 +202,10 @@ class Execucao {
       ctx.variacoes.map((v) => v.rotulo),
       `${ctx.acao.id}:${ctx.snapshot!.id}`,
     );
-    this.precisaCpf =
-      ctx.marcadores.has('cpf_final') || (ctx.perfil?.colunas ?? []).some((c) => c.campo === 'cpf_final');
+    const campos = new Set((ctx.perfil?.colunas ?? []).map((c) => c.campo));
+    this.precisaCpf = ctx.marcadores.has('cpf_final') || campos.has('cpf_final') || campos.has('cpf_cnpj');
+    this.usaLink = ctx.marcadores.has('link') || campos.has('link');
+    this.kolmeya = Boolean(ctx.perfil?.layoutKolmeya);
     for (const v of ctx.variacoes) this.porVariacao[v.rotulo] = { codModelo: v.codigo, linhas: 0 };
   }
 
@@ -268,6 +293,11 @@ class Execucao {
         this.excecao(l.ordem, lead, e164, 'telefone_invalido_recorrente');
         continue;
       }
+      // Layout Leal: 55 + DDD + celular, 13 dígitos (docs/12 §4).
+      if (this.kolmeya && !telefoneKolmeya(e164)) {
+        this.excecao(l.ordem, lead, e164, 'telefone_fora_do_formato');
+        continue;
+      }
 
       const rotulo = this.ab.atribuir(estrato);
       const variacao = this.variacoes.get(rotulo)!;
@@ -287,6 +317,11 @@ class Execucao {
         data: acao.data_limite ? formatarDataCurta(acao.data_limite) : null,
         whatsapp: whatsapp ? formatarTelefoneVisivel(whatsapp) : null,
       };
+      // Item 1: o link mesclado (da carteira ou da ação) precisa estar nos domínios oficiais do credor.
+      if (this.usaLink && valores.link && !linkNoDominioOficial(valores.link, this.ctx.kit.dominios)) {
+        this.excecao(l.ordem, lead, e164, 'link_fora_do_dominio');
+        continue;
+      }
       const { texto, semValor } = mesclarTexto(variacao.texto, valores);
       if (semValor.length) {
         this.excecao(l.ordem, lead, e164, 'variavel_sem_valor', semValor.map((v) => `{${v}}`).join(' '));
@@ -295,6 +330,15 @@ class Execucao {
       const avaliacao = avaliarMensagem(texto);
       if (avaliacao.motivo) {
         this.excecao(l.ordem, lead, e164, avaliacao.motivo, `${avaliacao.unidades} caracteres`);
+        continue;
+      }
+      const perfil = this.ctx.perfil;
+      if (
+        perfil?.semAspas &&
+        perfil.modoMensagem === 'mesclada' &&
+        temDelimitadorOuAspas(texto, perfil.delimitador)
+      ) {
+        this.excecao(l.ordem, lead, e164, 'delimitador_na_mensagem');
         continue;
       }
 
@@ -321,7 +365,7 @@ class Execucao {
         });
 
       if (this.o.gravar) {
-        this.escreverLinha({ e164, texto, variacao, rotulo, valores, lead });
+        this.escreverLinha({ e164, texto, variacao, rotulo, valores, lead, cpf });
         this.rastreio.push({
           ordem: this.linhas,
           leadOrdem: l.ordem,
@@ -343,6 +387,7 @@ class Execucao {
     rotulo: string;
     valores: Record<string, string | null>;
     lead: LinhaSnapshot['lead'];
+    cpf: string | null;
   }) {
     const perfil = this.ctx.perfil!;
     const mapa: Record<CampoMailing, string> = {
@@ -363,37 +408,55 @@ class Execucao {
       fase: ROTULO_FASE[this.ctx.acao.fase],
       acao: this.ctx.acao.nome,
       janela: this.ctx.janelaTexto,
+      cpf_cnpj: x.cpf ? soDigitos(x.cpf) : '',
+      nome: transliterarPtBr(x.lead.nome_completo),
+      produto: x.lead.produto ? transliterarPtBr(x.lead.produto) : '',
+      // TODO(confirmar-doc-oficial): o lead canônico ainda não tem código de barras (layout 2489).
+      cod_barras: '',
       fixo: '',
     };
-    if (this.partesLinhas === 0 && perfil.cabecalho)
-      this.parte.push(
-        linhaCsv(
-          perfil.colunas.map((c) => c.titulo),
-          perfil.delimitador,
-        ),
-      );
-    this.parte.push(
-      linhaCsv(
-        perfil.colunas.map((c) => (c.campo === 'fixo' ? (c.valor ?? '') : mapa[c.campo])),
+    let parte = this.abertas.get(x.rotulo);
+    if (!parte) {
+      parte = { conteudo: [], linhas: 0, bytes: 0, seq: 1 };
+      this.abertas.set(x.rotulo, parte);
+    }
+    if (parte.linhas === 0 && perfil.cabecalho) {
+      const cab = linhaCsv(
+        perfil.colunas.map((c) => c.titulo),
         perfil.delimitador,
-        { semProtecao: this.colunasTelefone },
-      ),
+      );
+      parte.conteudo.push(cab);
+      parte.bytes += Buffer.byteLength(cab, perfil.codificacao);
+    }
+    const linha = linhaCsv(
+      perfil.colunas.map((c) => (c.campo === 'fixo' ? (c.valor ?? '') : mapa[c.campo])),
+      perfil.delimitador,
+      { semProtecao: this.colunasTelefone },
     );
-    this.partesLinhas++;
-    // Limite exato do perfil: a parte fecha na linha N (doc 05 §2, "divide em partes automaticamente").
-    if (this.partesLinhas >= perfil.limiteLinhas) this.separarParte();
+    const bytes = Buffer.byteLength(linha, perfil.codificacao);
+    // Limite de bytes (Kolmeya: 200 MB): a linha que não cabe abre a parte seguinte.
+    if (perfil.limiteBytes && parte.linhas > 0 && parte.bytes + bytes > perfil.limiteBytes) {
+      this.separarParte(x.rotulo);
+      this.escreverLinha(x);
+      return;
+    }
+    parte.conteudo.push(linha);
+    parte.bytes += bytes;
+    parte.linhas++;
+    // Limite exato de linhas do perfil: a parte fecha na linha N (doc 05 §2).
+    if (parte.linhas >= perfil.limiteLinhas) this.separarParte(x.rotulo);
   }
 
-  private separarParte() {
-    if (this.partesLinhas === 0) return;
-    this.prontas.push({ conteudo: this.parte, linhas: this.partesLinhas });
-    this.parte = [];
-    this.partesLinhas = 0;
+  private separarParte(rotulo: string) {
+    const parte = this.abertas.get(rotulo);
+    if (!parte || parte.linhas === 0) return;
+    this.prontas.push({ variacao: rotulo, conteudo: parte.conteudo, linhas: parte.linhas, seq: parte.seq });
+    this.abertas.set(rotulo, { conteudo: [], linhas: 0, bytes: 0, seq: parte.seq + 1 });
   }
 
   private get colunasTelefone(): number[] {
     return this.ctx.perfil!.colunas.flatMap((c, i) =>
-      c.campo === 'telefone' || c.campo === 'whatsapp' ? [i] : [],
+      c.campo === 'telefone' || c.campo === 'whatsapp' || c.campo === 'cpf_cnpj' ? [i] : [],
     );
   }
 
@@ -402,28 +465,91 @@ class Execucao {
   }
 
   private async fecharParte() {
-    this.separarParte();
+    for (const rotulo of [...this.abertas.keys()].sort()) this.separarParte(rotulo);
     await this.esvaziarPartesCheias();
+    // Ordem estável no manifesto e na ficha: variação, depois a parte.
+    this.arquivos.sort(
+      (a, b) => (a.variacao ?? '').localeCompare(b.variacao ?? '') || a.nome.localeCompare(b.nome),
+    );
   }
 
-  private async gravarParte(p: { conteudo: string[]; linhas: number }) {
+  private variaveisNome(codModelo: string, seq: string) {
+    // Um arquivo por variação: sem {codmodelo} no modelo do nome, o código entra na parte (senão A e B dariam o mesmo nome).
+    const modelo = this.ctx.perfil!.nomeArquivo;
+    if (this.variacoes.size > 1 && !/\{codmodelo\}/i.test(modelo)) seq = `${codModelo}-${seq}`;
+    return {
+      codacao: this.ctx.acao.codigo,
+      carteira: this.ctx.kit.nome,
+      fase: this.ctx.acao.fase,
+      codmodelo: codModelo,
+      credor: this.ctx.kit.nome,
+      acao: this.ctx.acao.nome,
+      data: this.hoje,
+      seq,
+    };
+  }
+
+  private async gravarParte(p: { variacao: string; conteudo: string[]; linhas: number; seq: number }) {
     const perfil = this.ctx.perfil!;
     const conteudo = codificar(p.conteudo.join(''), perfil.codificacao);
-    const numero = String(this.arquivos.length + 1).padStart(2, '0');
-    const chave = `mailing-${this.exportacaoId}-${numero}.bin`;
+    const seq = String(p.seq).padStart(2, '0');
+    const variacao = this.variacoes.get(p.variacao)!;
+    const chave = `mailing-${this.exportacaoId}-${p.variacao}-${seq}.bin`;
     await this.d.armazenamento.gravar(this.s.tenantId, chave, conteudo);
     this.gravados.push(chave);
     this.arquivos.push({
-      nome: nomeArquivo(
-        perfil.nomeArquivo,
-        { credor: this.ctx.kit.nome, acao: this.ctx.acao.nome, data: this.hoje, parte: numero },
-        perfil.formato,
-      ),
+      nome: nomeArquivo(perfil.nomeArquivo, this.variaveisNome(variacao.codigo, seq), perfil.formato, {
+        maiusculas: this.kolmeya,
+      }),
       chave,
       linhas: p.linhas,
       bytes: conteudo.length,
       sha256: createHash('sha256').update(conteudo).digest('hex'),
+      variacao: p.variacao,
+      codModelo: variacao.codigo,
     });
+  }
+
+  /** Ficha de disparo (item 26), só para os perfis do Kolmeya. Sem dado de lead. */
+  private async gravarFicha(): Promise<FichaGuardada | null> {
+    const perfil = this.ctx.perfil!;
+    if (!perfil.layoutKolmeya) return null;
+    const dados = montarFicha({
+      acao: {
+        codigo: this.ctx.acao.codigo,
+        nome: this.ctx.acao.nome,
+        fase: this.ctx.acao.fase,
+        credor: this.ctx.kit.nome,
+      },
+      layoutKolmeya: perfil.layoutKolmeya,
+      centro: this.ctx.centroCusto,
+      modoLote: this.ctx.acao.modo_lote,
+      dataDisparo: this.ctx.acao.data_disparo,
+      horaInicio: this.ctx.acao.hora_inicio,
+      janela: this.ctx.kit.janela,
+      arquivos: this.arquivos.map((a) => ({
+        nome: a.nome,
+        variacao: a.variacao ?? '',
+        codModelo: a.codModelo ?? '',
+        linhas: a.linhas,
+      })),
+      textos: this.ctx.variacoes.map((v) => ({ variacao: v.rotulo, codModelo: v.codigo, texto: v.texto })),
+      precoSms: this.ctx.precoSms,
+    });
+    const conteudo = codificar(fichaMarkdown(dados), 'utf8');
+    const chave = `mailing-${this.exportacaoId}-ficha.bin`;
+    await this.d.armazenamento.gravar(this.s.tenantId, chave, conteudo);
+    this.gravados.push(chave);
+    return {
+      dados,
+      arquivo: {
+        nome: nomeArquivo('{codacao}_FICHA_{data}', this.variaveisNome('', ''), 'md', { maiusculas: true }),
+        chave,
+        linhas: 0,
+        bytes: conteudo.length,
+        sha256: createHash('sha256').update(conteudo).digest('hex'),
+      },
+    };
   }
 
   private async gravarRastreio(w: pg.PoolClient) {
@@ -488,17 +614,14 @@ class Execucao {
     await this.d.armazenamento.gravar(this.s.tenantId, chaveRel, conteudoRel);
     this.gravados.push(chaveRel);
     const excecoes: ArquivoMailing = {
-      nome: nomeArquivo(
-        `excecoes_${perfil.nomeArquivo.replace(/_?\{parte\}/, '')}`,
-        { credor: this.ctx.kit.nome, acao: this.ctx.acao.nome, data: this.hoje, parte: '' },
-        'csv',
-      ),
+      nome: nomeArquivo('{codacao}_EXCECOES_{data}', this.variaveisNome('', ''), 'csv', { maiusculas: true }),
       chave: chaveRel,
       linhas: this.excecoes.length,
       bytes: conteudoRel.length,
       sha256: createHash('sha256').update(conteudoRel).digest('hex'),
     };
 
+    const ficha = await this.gravarFicha();
     const usuario = (
       await w.query<{ nome: string }>('SELECT nome FROM users WHERE id = $1', [this.s.usuarioId])
     ).rows[0];
@@ -520,6 +643,7 @@ class Execucao {
       expiraEm: expiraEm.toISOString(),
       acao: {
         id: this.ctx.acao.id,
+        codigo: this.ctx.acao.codigo,
         nome: this.ctx.acao.nome,
         fase: this.ctx.acao.fase,
         canal: this.ctx.acao.canal,
@@ -556,6 +680,8 @@ class Execucao {
         formatoTelefone: perfil.formatoTelefone,
         modoMensagem: perfil.modoMensagem,
         limiteLinhas: perfil.limiteLinhas,
+        limiteBytes: perfil.limiteBytes,
+        layoutKolmeya: perfil.layoutKolmeya,
       },
       janelaDisparo: { faixas: this.ctx.kit.janela, texto: this.ctx.janelaTexto },
       contagens: {
@@ -570,13 +696,14 @@ class Execucao {
         porWhatsapp: q.porWhatsapp,
         maiorMensagemUnidades: q.maiorMensagem?.unidades ?? 0,
       },
-      arquivos: this.arquivos.map(semChave),
+      arquivos: this.arquivos.map((a) => ({ ...semChave(a), variacao: a.variacao, codModelo: a.codModelo })),
       relatorioExcecoes: semChave(excecoes),
+      ficha: ficha ? semChave(ficha.arquivo) : null,
     };
 
     await w.query(
-      `INSERT INTO action_exports (id, tenant_id, acao_id, job_id, status, manifesto, arquivos, excecoes, total_linhas, total_excecoes, expira_em, criado_por)
-       VALUES ($1, app_tenant_id(), $2, $3, 'pronta', $4, $5, $6, $7, $8, $9, $10)`,
+      `INSERT INTO action_exports (id, tenant_id, acao_id, job_id, status, manifesto, arquivos, excecoes, total_linhas, total_excecoes, expira_em, criado_por, ficha)
+       VALUES ($1, app_tenant_id(), $2, $3, 'pronta', $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         this.exportacaoId,
         this.ctx.acao.id,
@@ -588,6 +715,7 @@ class Execucao {
         q.excecoes,
         expiraEm,
         this.s.usuarioId,
+        ficha ? JSON.stringify(ficha) : null,
       ],
     );
     await w.query("UPDATE acoes SET status = 'exportada', atualizado_em = now() WHERE id = $1", [

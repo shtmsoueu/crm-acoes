@@ -4,7 +4,7 @@ declare module '@crm/api/jobs' {
   export interface ExecutorJobs {
     executarPorId(id: string): Promise<boolean>;
     rodarPendentes(maximo?: number): Promise<number>;
-    manutencao(): Promise<{ abandonados: number; expirados: number }>;
+    manutencao(): Promise<{ abandonados: number; expirados: number; blacklists: number }>;
   }
   export const FILA_JOBS: string;
   export function criarExecutorJobs(env?: NodeJS.ProcessEnv): {
