@@ -167,3 +167,5 @@ export function prontidaoCredor(
   ];
   return { pronto: itens.every((i) => i.ok), itens };
 }
+
+export type ProntidaoCredor = ReturnType<typeof prontidaoCredor>;

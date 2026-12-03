@@ -250,7 +250,7 @@ class Execucao {
         }
         await this.o.progresso(
           5 + Math.floor((this.leads / Math.max(1, total)) * (w ? 85 : 90)),
-          `${this.leads.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} leads`,
+          `${this.leads.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} clientes`,
         );
       }
     } finally {
@@ -641,7 +641,7 @@ class Execucao {
 
   /** Relatório de exceções, manifesto e registro em action_exports (mesma transação das linhas). */
   async finalizar(w: pg.PoolClient): Promise<string> {
-    await this.o.progresso(92, 'Gravando o relatório de exceções e o manifesto');
+    await this.o.progresso(92, 'Gravando o relatório de barrados');
     const perfil = this.ctx.perfil!;
     const rel = [linhaCsv(['lead', 'id_cliente', 'telefone', 'motivo', 'detalhe'], ';')];
     for (const e of this.excecoes)

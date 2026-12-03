@@ -795,3 +795,21 @@
     color: var(--crm-texto-principal);
   }
 }
+
+/* Painel lateral (gerar texto sem sair do assistente). Usa <dialog>: foco preso e Esc de graça. */
+.crm-painel-lateral {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(560px, 100vw);
+  overflow-y: auto;
+  border: 0;
+  border-left: var(--crm-borda) solid var(--crm-superficie-borda);
+  padding: var(--crm-esp-5);
+  background: var(--crm-superficie-pagina);
+  color: var(--crm-texto-principal);
+  box-shadow: var(--crm-elevacao-sobreposicao);
+}
+.crm-painel-lateral::backdrop {
+  background: color-mix(in srgb, var(--crm-neutro-tinta) 45%, transparent);
+}

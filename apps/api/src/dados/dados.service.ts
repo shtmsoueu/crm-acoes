@@ -647,7 +647,7 @@ export class DadosService {
     const progresso = opcoes.progresso ?? semProgresso;
     await progresso(5, 'Lendo a origem e higienizando');
     const r = await this.executar(s, id, entrada.versao, entrada.parametros);
-    await progresso(40, `Gravando ${r.leads.length.toLocaleString('pt-BR')} leads`);
+    await progresso(40, `Gravando ${r.leads.length.toLocaleString('pt-BR')} clientes`);
     return this.banco.comTenant(s.tenantId, async (c) => {
       const { rows } = await c.query<{ id: string; criado_em: Date }>(
         `INSERT INTO segment_snapshots (tenant_id, segment_version_id, acao_id, parametros, funil, total, truncado, criado_por)
@@ -665,7 +665,7 @@ export class DadosService {
       );
       const snap = rows[0]!;
       await this.gravarLeads(c, s.tenantId, snap.id, r.leads, (feitos) =>
-        progresso(40 + Math.floor((feitos / Math.max(1, r.leads.length)) * 55), 'Gravando os leads'),
+        progresso(40 + Math.floor((feitos / Math.max(1, r.leads.length)) * 55), 'Gravando os clientes'),
       );
       if (opcoes.acaoId)
         await c.query('UPDATE acoes SET snapshot_id = $2, atualizado_em = now() WHERE id = $1', [
@@ -754,7 +754,7 @@ export class DadosService {
           [id],
         )
       ).rows[0];
-      if (!snap) throw naoEncontrado('Snapshot');
+      if (!snap) throw naoEncontrado('Retrato do público');
       const amostra = (
         await c.query<{ cpf_cnpj_cifrado: Buffer; lead: Omit<LeadCanonico, 'cpf_cnpj'> }>(
           'SELECT cpf_cnpj_cifrado, lead FROM snapshot_leads WHERE snapshot_id = $1 ORDER BY ordem LIMIT $2',

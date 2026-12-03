@@ -10,6 +10,7 @@ ALTER TABLE acao_variacoes NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE fraseologias NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE retornos NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE action_exports NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE brand_kits NO FORCE ROW LEVEL SECURITY;
 
 -- ---------------------------------------------------------------------
 -- Textos: o tipo vem do que já estava gravado. Lembrete (fora do pós-quebra) = Vencimentos; o resto = Ativo.
@@ -75,6 +76,11 @@ ALTER TABLE acao_variacoes FORCE ROW LEVEL SECURITY;
 ALTER TABLE fraseologias FORCE ROW LEVEL SECURITY;
 ALTER TABLE retornos FORCE ROW LEVEL SECURITY;
 ALTER TABLE action_exports FORCE ROW LEVEL SECURITY;
+
+-- Item 7: tira o jargão interno ("fichas M2 (Q2)") da observação dos Brand Kits já criados.
+UPDATE brand_kits SET observacao = 'Valores da ficha de marca do credor. A confirmar com o kit oficial.'
+ WHERE observacao = 'Valores das fichas M2. A confirmar com o kit oficial (Q2).';
+ALTER TABLE brand_kits FORCE ROW LEVEL SECURITY;
 
 -- ---------------------------------------------------------------------
 -- Sinal de vida do worker. Uma sequência (não é tabela de dados, não tem nada de tenant): guarda só o
