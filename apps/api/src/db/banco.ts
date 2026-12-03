@@ -18,6 +18,14 @@ export class Banco {
       statement_timeout: opcoes.timeoutConsultaMs ?? 15_000,
       application_name: 'crm-api',
     });
+    // O servidor pode encerrar conexões (reinício, atualização: 57P01). Sem ouvinte, o evento 'error'
+    // derruba o processo inteiro. O pool descarta a conexão morta e abre outra na próxima consulta.
+    // Conexão ociosa: o aviso sai pelo pool. Só código e mensagem, nunca o objeto do cliente.
+    this.pool.on('error', (erro: Error & { code?: string }) => {
+      console.error(`[banco] conexão ociosa encerrada (${erro.code ?? erro.name}): ${erro.message}`);
+    });
+    // Conexão em uso: quem trata é a operação, que falha na consulta em curso ou na seguinte.
+    this.pool.on('connect', (cliente) => cliente.on('error', () => undefined));
   }
 
   async comTenant<T>(tenantId: string, fn: (cliente: pg.PoolClient) => Promise<T>): Promise<T> {
