@@ -13,6 +13,19 @@ import { lerArquivo } from '../dados/conectores/arquivo.js';
 import type { Progresso } from '../dados/dados.service.js';
 import { ErroJob, type DependenciasMailing } from './mailing.js';
 
+/**
+ * Telefones da ação com o Cod_Modelo, a variação e o CPF (hash) da exportação mais recente. $1 = ação.
+ * O id do retrato sai do manifesto numa CTE materializada de propósito: sob RLS, uma condição de join
+ * calculada com `#>>` não entra no índice, e a consulta passa de 5 minutos com 100 mil linhas.
+ */
+export const SQL_EXPORTADOS = `WITH e AS MATERIALIZED (
+    SELECT id, criado_em, (manifesto #>> '{snapshot,id}')::uuid AS snapshot_id FROM action_exports WHERE acao_id = $1
+  )
+  SELECT DISTINCT ON (el.telefone_hash) el.telefone_hash, el.cod_modelo, el.variacao, sl.cpf_cnpj_hash AS cpf_hash
+    FROM export_linhas el JOIN e ON e.id = el.export_id
+    LEFT JOIN snapshot_leads sl ON sl.snapshot_id = e.snapshot_id AND sl.ordem = el.lead_ordem
+   ORDER BY el.telefone_hash, e.criado_em DESC`;
+
 export interface ResumoRetorno {
   linhas: number;
   eventos: number;
@@ -62,10 +75,7 @@ export async function processarRetorno(
     // Telefone → Cod_Modelo, variação e CPF (hash) da exportação mais recente da ação que o incluiu.
     const exportados = (
       await c.query<{ telefone_hash: Buffer; cod_modelo: string; variacao: string; cpf_hash: Buffer | null }>(
-        `SELECT DISTINCT ON (el.telefone_hash) el.telefone_hash, el.cod_modelo, el.variacao, sl.cpf_cnpj_hash AS cpf_hash
-           FROM export_linhas el JOIN action_exports e ON e.id = el.export_id
-           LEFT JOIN snapshot_leads sl ON sl.snapshot_id = (e.manifesto #>> '{snapshot,id}')::uuid AND sl.ordem = el.lead_ordem
-          WHERE e.acao_id = $1 ORDER BY el.telefone_hash, e.criado_em DESC`,
+        SQL_EXPORTADOS,
         [r.acao_id],
       )
     ).rows;
