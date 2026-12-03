@@ -83,9 +83,12 @@ const req = (conta: Conta) => ({
   put: (u: string, corpo: object) => ctx.http().put(u).set(CSRF).set('Cookie', conta.cookie).send(corpo),
 });
 
+const ATIVO = { tipo: 'ativo', objetivo: 'quitacao' };
+const so = (...ids: string[]) => ids.map((fraseologiaId) => ({ fraseologiaId, grupo: null }));
+
 async function aprovarTexto(codigo: string, texto: string): Promise<string> {
   const r = await req(analista)
-    .post('/v1/fraseologias', { brandKitId: kitId, fase: 'atraso', objetivo: 'quitacao', codigo, texto })
+    .post('/v1/fraseologias', { brandKitId: kitId, tipo: 'ativo', objetivo: 'quitacao', codigo, texto })
     .expect(201);
   expect(r.body.validacao.status).toBe('OK');
   await req(analista).post(`/v1/fraseologias/${r.body.id}/enviar`).expect(200);
@@ -282,28 +285,28 @@ describe('perfis de exportação (doc 05 §2)', () => {
 });
 
 describe('Ação (DC-04)', () => {
-  it('fase é obrigatória e o texto precisa ser aprovado, da mesma fase e do mesmo credor', async () => {
-    const base = { nome: 'Acao ficticia', brandKitId: kitId, segmentoId, perfilId, variacoes: [textoA] };
+  it('tipo é obrigatório e o texto precisa ser aprovado, do mesmo tipo, objetivo e credor', async () => {
+    const base = { nome: 'Acao ficticia', brandKitId: kitId, segmentoId, perfilId, variacoes: so(textoA) };
     await req(analista).post('/v1/acoes', base).expect(400);
     const outraFase = await req(analista)
-      .post('/v1/acoes', { ...base, fase: 'preventivo' })
+      .post('/v1/acoes', { ...base, tipo: 'vencimentos', variacoes: [{ fraseologiaId: textoA, grupo: 'preventivo' }] })
       .expect(400);
-    expect(JSON.stringify(outraFase.body)).toContain('outra fase da régua');
+    expect(JSON.stringify(outraFase.body)).toContain('outro tipo de ação');
     const rascunho = await req(analista)
       .post('/v1/fraseologias', {
         brandKitId: kitId,
-        fase: 'atraso',
+        tipo: 'ativo',
         objetivo: 'quitacao',
         codigo: 'SMS-ATR-R',
         texto: TEXTO_A,
       })
       .expect(201);
     const naoAprovado = await req(analista)
-      .post('/v1/acoes', { ...base, fase: 'atraso', variacoes: [rascunho.body.id] })
+      .post('/v1/acoes', { ...base, ...ATIVO, variacoes: so(rascunho.body.id) })
       .expect(400);
     expect(JSON.stringify(naoAprovado.body)).toContain('não está aprovado');
     await req(aprovador)
-      .post('/v1/acoes', { ...base, fase: 'atraso' })
+      .post('/v1/acoes', { ...base, ...ATIVO })
       .expect(403);
   });
 
@@ -313,7 +316,7 @@ describe('Ação (DC-04)', () => {
       .expect(200);
     expect(v2.body).toMatchObject({ versao: 2, status: 'rascunho' });
     const vigentes = (
-      await req(analista).get(`/v1/fraseologias?brandKitId=${kitId}&fase=atraso&vigentes=1`).expect(200)
+      await req(analista).get(`/v1/fraseologias?brandKitId=${kitId}&tipo=ativo&vigentes=1`).expect(200)
     ).body;
     expect(
       vigentes.map((f: { codigo: string; versao: number }) => `${f.codigo} v${f.versao}`).sort(),
@@ -324,11 +327,11 @@ describe('Ação (DC-04)', () => {
     const r = await req(analista)
       .post('/v1/acoes', {
         nome: 'Atraso dezembro (ficticia)',
-        fase: 'atraso',
+        ...ATIVO,
         brandKitId: kitId,
         segmentoId,
         perfilId,
-        variacoes: [textoA, textoB],
+        variacoes: so(textoA, textoB),
         regraTelefone: 'todos_celulares',
         maxTelefones: 2,
         estratificarPor: 'faixa_atraso',
@@ -341,12 +344,12 @@ describe('Ação (DC-04)', () => {
       r.body.variacoes.map((v: { rotulo: string; codigo: string }) => `${v.rotulo}:${v.codigo}`),
     ).toEqual(['A:SMS-ATR-A', 'B:SMS-ATR-B']);
     expect(r.body.credor.janelaTexto).toBe('seg-sex 08:00-20:00; sab 08:00-14:00');
-    expect(r.body.bloqueiosQualidade).toEqual(['Gere o snapshot do público antes.']);
+    expect(r.body.bloqueiosQualidade).toEqual(['Faça o retrato do público antes.']);
     expect(r.body.bloqueiosExportacao.join(' ')).toMatch(/autorização/);
     // Item 27: cada bloqueio diz onde se resolve (o assistente usa para voltar ao passo certo).
     expect(r.body.pendencias).toEqual(
       expect.arrayContaining([
-        { mensagem: 'Gere o snapshot do público antes.', onde: 'publico', etapa: 'qualidade' },
+        { mensagem: 'Faça o retrato do público antes.', onde: 'publico', etapa: 'qualidade' },
         expect.objectContaining({ onde: 'marca', etapa: 'exportacao', mensagem: expect.stringMatching(/autorização/) }),
       ]),
     );
@@ -416,6 +419,11 @@ describe('100 mil linhas fictícias: snapshot, qualidade e exportação no worke
         vigenciaFim: '2027-12-31',
       })
       .expect(201);
+    // Liberada a autorização, a ação ainda precisa ser conferida de novo para ficar "pronta".
+    const semConferir = await req(analista).post(`/v1/acoes/${acaoId}/exportacoes`).expect(409);
+    expect(semConferir.body.erro.codigo).toBe('conferir_antes');
+    await rodar(analista, await req(analista).post(`/v1/acoes/${acaoId}/qualidade`));
+    expect((await req(analista).get(`/v1/acoes/${acaoId}`).expect(200)).body.status).toBe('pronta');
     const job = await rodar(analista, await req(analista).post(`/v1/acoes/${acaoId}/exportacoes`));
     exportacaoId = (job.resultado as { exportacaoId: string }).exportacaoId;
 
@@ -460,7 +468,7 @@ describe('100 mil linhas fictícias: snapshot, qualidade e exportação no worke
     );
     expect(linhasBanco.rows[0]).toEqual({ n: qualidade.linhas, cods: 2 });
     const acao = (await req(analista).get(`/v1/acoes/${acaoId}`).expect(200)).body;
-    expect(acao.status).toBe('exportada');
+    expect(acao.status).toBe('arquivo_gerado');
   }, 600_000);
 
   it('download (item 2): link de uso único, só para quem pediu; confere o SHA-256 e cada linha ≤ 160 sem acento', async () => {
@@ -606,11 +614,11 @@ describe('retorno com opt-out automático (doc 05 §5)', () => {
     const outra = await req(analista)
       .post('/v1/acoes', {
         nome: 'Outra acao ficticia',
-        fase: 'atraso',
+        ...ATIVO,
         brandKitId: kitId,
         segmentoId,
         perfilId,
-        variacoes: [textoA],
+        variacoes: so(textoA),
         regraTelefone: 'todos_celulares',
         maxTelefones: 2,
         dataLimite: '2026-12-31',

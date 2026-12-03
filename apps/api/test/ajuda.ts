@@ -258,17 +258,18 @@ export async function acaoParaSnapshot(ctx: Contexto, conta: Conta, segmentoId: 
     )
   ).rows[0]!.id;
   const f = await ctx.admin.query<{ id: string }>(
-    `INSERT INTO fraseologias (tenant_id, familia_id, versao, codigo, brand_kit_id, fase, objetivo, texto, origem, status, status_validador, validacao,
+    `INSERT INTO fraseologias (tenant_id, familia_id, versao, codigo, brand_kit_id, tipo_acao, objetivo, texto, origem, status, status_validador, validacao,
        criado_por, decidido_por, decidido_em)
-     VALUES ($1, gen_random_uuid(), 1, $2, $3, 'atraso', 'quitacao', $4, 'manual', 'aprovada', 'OK', '{"alertas": []}', $5, $5, now()) RETURNING id`,
+     VALUES ($1, gen_random_uuid(), 1, $2, $3, 'ativo', 'quitacao', $4, 'manual', 'aprovada', 'OK', '{"alertas": []}', $5, $5, now()) RETURNING id`,
     [conta.tenantId, `SNAP-${sufixo.toUpperCase()}`, kit.body.id, texto, usuario],
   );
   const acao = await http('/v1/acoes', {
     nome: `Ação para snapshot ${sufixo}`,
-    fase: 'atraso',
+    tipo: 'ativo',
+    objetivo: 'quitacao',
     brandKitId: kit.body.id,
     segmentoId,
-    variacoes: [f.rows[0]!.id],
+    variacoes: [{ fraseologiaId: f.rows[0]!.id, grupo: null }],
   });
   if (acao.status !== 201) throw new Error(`ação: ${acao.status} ${JSON.stringify(acao.body)}`);
   return acao.body.id;

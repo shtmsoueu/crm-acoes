@@ -3,15 +3,26 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   descreverJanela,
   EVENTOS_FALHA,
+  hojeBr,
   horaDentroDaJanela,
   janelaEfetiva,
+  liberacaoExportacao,
+  situacaoAutorizacao,
+  descreverTipo,
   linkNoDominioOficial,
+  podeEditarAcao,
+  prontidaoCredor,
+  reguaPadrao,
+  ROTULO_ETAPA_VENCIMENTO,
+  ROTULO_STATUS_ACAO,
   ROTULOS_VARIACAO,
   type AcaoDados,
   type EventoRetorno,
   type ExecutarSegmento,
   type JanelaDisparo,
   type MapeamentoRetorno,
+  type MarcarDisparada,
+  type StatusAcao,
   type PerfilExportacao,
 } from '@crm/contracts';
 import { codacaoDoNome, ehRelatorioDisparosKolmeya } from '@crm/mailing';
@@ -36,6 +47,7 @@ import {
   type LinhaAcao,
 } from './contexto.js';
 import type { ArquivoMailing, FichaGuardada } from './mailing.js';
+import { mudarStatus, transicaoInvalida } from './ciclo.js';
 import { garantirPerfisSistema } from './perfis-sistema.js';
 
 const naoEncontrado = (o: string) =>
@@ -73,7 +85,11 @@ function bloqueado(bloqueios: string[]): ErroApi {
 const publicaAcao = (a: LinhaAcao) => ({
   id: a.id,
   nome: a.nome,
-  fase: a.fase,
+  tipo: a.tipo_acao,
+  objetivo: a.objetivo,
+  regua: a.regua,
+  disparadaEm: a.disparada_em?.toISOString() ?? null,
+  quemSubiu: a.disparo_quem_subiu,
   canal: a.canal,
   brandKitId: a.brand_kit_id,
   segmentoId: a.segment_id,
@@ -110,21 +126,26 @@ export class AcoesService {
   async listar(s: SessaoAtual, incluirArquivadas = false) {
     return this.banco.comTenant(s.tenantId, async (c) => {
       const { rows } = await c.query(
-        `SELECT a.id, a.codigo, a.nome, a.fase, a.canal, a.status, a.atualizado_em AS "atualizadoEm",
+        `SELECT a.id, a.codigo, a.nome, a.tipo_acao AS "tipo", a.objetivo, a.canal, a.status, a.atualizado_em AS "atualizadoEm",
                 k.id AS "brandKitId", k.nome AS "credor", k.cores AS "credorCores", g.nome AS "segmento",
                 sn.total AS "publico",
+                (SELECT array_agg(coalesce(v.grupo, f.fase) ORDER BY v.rotulo) FROM acao_variacoes v JOIN fraseologias f ON f.id = v.fraseologia_id WHERE v.acao_id = a.id) AS grupos,
                 (SELECT string_agg(f.codigo, ', ' ORDER BY v.rotulo) FROM acao_variacoes v JOIN fraseologias f ON f.id = v.fraseologia_id WHERE v.acao_id = a.id) AS "codModelos",
-                (SELECT max(e.criado_em) FROM action_exports e WHERE e.acao_id = a.id) AS "exportadaEm"
+                (SELECT max(e.criado_em) FROM action_exports e WHERE e.acao_id = a.id) AS "exportadaEm",
+                coalesce((SELECT e.versao_regras < 2 FROM action_exports e WHERE e.acao_id = a.id ORDER BY e.criado_em DESC LIMIT 1), false) AS "regrasAntigas"
            FROM acoes a JOIN brand_kits k ON k.id = a.brand_kit_id JOIN segments g ON g.id = a.segment_id
            LEFT JOIN segment_snapshots sn ON sn.id = a.snapshot_id
           WHERE ($1 OR a.status <> 'arquivada') ORDER BY a.atualizado_em DESC LIMIT 500`,
         [incluirArquivadas],
       );
-      return rows;
+      return rows.map(({ grupos, ...r }) => ({
+        ...r,
+        tipoDescrito: descreverTipo({ tipo: r.tipo, objetivo: r.objetivo, grupos: grupos ?? [] }),
+      }));
     });
   }
 
-  /** Confere credor, segmento, perfil e textos (DC-04: fase do texto = fase da ação; só texto aprovado). */
+  /** Confere credor, segmento, perfil e textos (só texto aprovado, do mesmo tipo, etapa/objetivo e credor). */
   private async validarReferencias(c: pg.PoolClient, d: AcaoDados) {
     const erros: { campo: string; mensagem: string }[] = [];
     const kit = (
@@ -184,47 +205,74 @@ export class AcoesService {
       if (!p || p.arquivado)
         erros.push({ campo: 'perfilId', mensagem: 'Perfil de exportação não encontrado.' });
     }
+    const ids = d.variacoes.map((v) => v.fraseologiaId);
     const textos = (
       await c.query<{
         id: string;
         codigo: string;
         versao: number;
         status: string;
-        fase: string;
+        tipo_acao: string;
+        fase: string | null;
+        objetivo: string;
         brand_kit_id: string;
       }>(
-        'SELECT id, codigo, versao, status, fase, brand_kit_id FROM fraseologias WHERE id = ANY($1::uuid[])',
-        [d.variacoes],
+        'SELECT id, codigo, versao, status, tipo_acao, fase, objetivo, brand_kit_id FROM fraseologias WHERE id = ANY($1::uuid[])',
+        [ids],
       )
     ).rows;
-    for (const id of d.variacoes) {
-      const t = textos.find((x) => x.id === id);
-      if (!t) erros.push({ campo: 'variacoes', mensagem: 'Texto não encontrado.' });
+    const regua = d.regua.length ? d.regua : [...reguaPadrao(d.tipo)];
+    const erroTexto = (mensagem: string) => erros.push({ campo: 'variacoes', mensagem });
+    for (const { fraseologiaId, grupo } of d.variacoes) {
+      const t = textos.find((x) => x.id === fraseologiaId);
+      if (!t) erroTexto('Texto não encontrado.');
       else if (t.status !== 'aprovada')
-        erros.push({
-          campo: 'variacoes',
-          mensagem: `${t.codigo} v${t.versao} não está aprovado: só texto aprovado entra na ação.`,
-        });
-      else if (t.fase !== d.fase)
-        erros.push({ campo: 'variacoes', mensagem: `${t.codigo} é de outra fase da régua.` });
-      else if (t.brand_kit_id !== d.brandKitId)
-        erros.push({ campo: 'variacoes', mensagem: `${t.codigo} é de outro credor.` });
+        erroTexto(`${t.codigo} v${t.versao} não está aprovado: só texto aprovado entra na ação.`);
+      else if (t.brand_kit_id !== d.brandKitId) erroTexto(`${t.codigo} é de outro credor.`);
+      else if (t.tipo_acao !== d.tipo) erroTexto(`${t.codigo} é de outro tipo de ação.`);
+      else if (d.tipo === 'ativo' && t.objetivo !== d.objetivo) erroTexto(`${t.codigo} é de outro objetivo.`);
+      else if (d.tipo === 'vencimentos' && grupo !== null && t.fase !== grupo)
+        erroTexto(`${t.codigo} é de outra etapa.`);
+      if (grupo !== null && !regua.some((x) => x.chave === grupo))
+        erroTexto(`Etapa ou faixa desconhecida: ${grupo}.`);
     }
-    const codigos = textos.map((t) => t.codigo);
-    if (new Set(codigos).size !== codigos.length)
-      erros.push({ campo: 'variacoes', mensagem: 'Duas versões do mesmo código: escolha só uma.' });
+    if (d.tipo === 'vencimentos' && d.variacoes.some((v) => v.grupo === null))
+      erroTexto('Diga a etapa de cada texto.');
+    // Faixas sobrepostas mandariam o mesmo cliente para dois textos.
+    const usadas = regua
+      .filter((x) => d.variacoes.some((v) => v.grupo === x.chave))
+      .sort((a, b) => a.min - b.min);
+    for (let i = 1; i < usadas.length; i++) {
+      const antes = usadas[i - 1]!;
+      if (antes.max === null || usadas[i]!.min <= antes.max) {
+        const nome = (k: string) => ROTULO_ETAPA_VENCIMENTO[k as keyof typeof ROTULO_ETAPA_VENCIMENTO] ?? k;
+        erros.push({ campo: 'regua', mensagem: `Os dias de ${nome(antes.chave)} e ${nome(usadas[i]!.chave)} se sobrepõem.` });
+      }
+    }
+    // Duas versões do mesmo código no mesmo grupo não é teste A/B.
+    const porCodigo = new Map<string, string>();
+    for (const t of textos) {
+      const outro = porCodigo.get(t.codigo);
+      if (outro && outro !== t.id) erroTexto('Duas versões do mesmo código: escolha só uma.');
+      porCodigo.set(t.codigo, t.id);
+    }
     if (d.regraTelefone === 'melhor_celular' && d.maxTelefones !== 1)
       erros.push({ campo: 'maxTelefones', mensagem: 'Com "melhor celular", o máximo é 1.' });
     if (erros.length)
-      throw new ErroApi(HttpStatus.BAD_REQUEST, 'acao_invalida', 'Confira os campos da ação.', erros);
+      throw new ErroApi(
+        HttpStatus.BAD_REQUEST,
+        'acao_invalida',
+        [...new Set(erros.map((e) => e.mensagem))].join(' '),
+        erros,
+      );
   }
 
-  private async gravarVariacoes(c: pg.PoolClient, acaoId: string, variacoes: string[]) {
+  private async gravarVariacoes(c: pg.PoolClient, acaoId: string, variacoes: AcaoDados['variacoes']) {
     await c.query('DELETE FROM acao_variacoes WHERE acao_id = $1', [acaoId]);
-    for (const [i, fraseologiaId] of variacoes.entries()) {
+    for (const [i, v] of variacoes.entries()) {
       await c.query(
-        'INSERT INTO acao_variacoes (tenant_id, acao_id, rotulo, fraseologia_id) VALUES (app_tenant_id(), $1, $2, $3)',
-        [acaoId, ROTULOS_VARIACAO[i], fraseologiaId],
+        'INSERT INTO acao_variacoes (tenant_id, acao_id, rotulo, fraseologia_id, grupo) VALUES (app_tenant_id(), $1, $2, $3, $4)',
+        [acaoId, ROTULOS_VARIACAO[i], v.fraseologiaId, v.grupo],
       );
     }
   }
@@ -240,12 +288,12 @@ export class AcoesService {
         )
       ).rows[0]!.codigo;
       const { rows } = await c.query<{ id: string }>(
-        `INSERT INTO acoes (tenant_id, nome, fase, brand_kit_id, segment_id, export_profile_id, regra_telefone, max_telefones, estratificar_por, data_limite, link,
-           criado_por, codigo, data_disparo, hora_inicio, modo_lote)
-         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
+        `INSERT INTO acoes (tenant_id, nome, tipo_acao, brand_kit_id, segment_id, export_profile_id, regra_telefone, max_telefones, estratificar_por, data_limite, link,
+           criado_por, codigo, data_disparo, hora_inicio, modo_lote, objetivo, regua)
+         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
         [
           d.nome,
-          d.fase,
+          d.tipo,
           d.brandKitId,
           d.segmentoId,
           d.perfilId,
@@ -259,6 +307,8 @@ export class AcoesService {
           d.dataDisparo,
           d.horaInicio,
           d.modoLote,
+          d.tipo === 'ativo' ? d.objetivo : null,
+          JSON.stringify(d.regua),
         ],
       );
       const novo = rows[0]!.id;
@@ -270,7 +320,7 @@ export class AcoesService {
         entidade: 'acao',
         entidadeId: novo,
         ip,
-        metadados: { codigo, nome: d.nome, fase: d.fase, variacoes: d.variacoes },
+        metadados: { codigo, nome: d.nome, tipo: d.tipo, variacoes: d.variacoes },
       });
       return novo;
     });
@@ -283,19 +333,18 @@ export class AcoesService {
         await c.query<LinhaAcao>(`SELECT ${COLUNAS_ACAO} FROM acoes WHERE id = $1 FOR UPDATE`, [id])
       ).rows[0];
       if (!atual) throw naoEncontrado('Ação');
-      if (atual.status === 'arquivada')
-        throw new ErroApi(HttpStatus.CONFLICT, 'arquivada', 'Ação arquivada não pode ser editada.');
+      this.exigirEditavel(atual.status);
       await this.validarReferencias(c, d);
       // Trocar o segmento invalida o snapshot (ele é do público antigo).
       const snapshot = atual.segment_id === d.segmentoId ? atual.snapshot_id : null;
       await c.query(
-        `UPDATE acoes SET nome = $2, fase = $3, brand_kit_id = $4, segment_id = $5, export_profile_id = $6, regra_telefone = $7, max_telefones = $8,
+        `UPDATE acoes SET nome = $2, tipo_acao = $3, brand_kit_id = $4, segment_id = $5, export_profile_id = $6, regra_telefone = $7, max_telefones = $8,
            estratificar_por = $9, data_limite = $10, link = $11, snapshot_id = $12, data_disparo = $13, hora_inicio = $14, modo_lote = $15,
-           atualizado_em = now() WHERE id = $1`,
+           objetivo = $16, regua = $17, atualizado_em = now() WHERE id = $1`,
         [
           id,
           d.nome,
-          d.fase,
+          d.tipo,
           d.brandKitId,
           d.segmentoId,
           d.perfilId,
@@ -308,9 +357,13 @@ export class AcoesService {
           d.dataDisparo,
           d.horaInicio,
           d.modoLote,
+          d.tipo === 'ativo' ? d.objetivo : null,
+          JSON.stringify(d.regua),
         ],
       );
       await this.gravarVariacoes(c, id, d.variacoes);
+      // Editar desfaz a conferência: a ação volta a rascunho.
+      if (atual.status !== 'rascunho') await mudarStatus(c, s, id, 'rascunho', { ip });
       await auditar(c, {
         tenantId: s.tenantId,
         usuarioId: s.usuarioId,
@@ -318,27 +371,115 @@ export class AcoesService {
         entidade: 'acao',
         entidadeId: id,
         ip,
-        metadados: { nome: d.nome, fase: d.fase, variacoes: d.variacoes, snapshotMantido: snapshot !== null },
+        metadados: { nome: d.nome, tipo: d.tipo, variacoes: d.variacoes, snapshotMantido: snapshot !== null },
       });
     });
     return this.obter(s, id);
   }
 
   async arquivar(s: SessaoAtual, id: string, ip: string | null) {
+    await this.banco.comTenant(s.tenantId, (c) => mudarStatus(c, s, id, 'arquivada', { ip }));
+  }
+
+  private exigirEditavel(status: StatusAcao) {
+    if (podeEditarAcao(status)) return;
+    throw new ErroApi(
+      HttpStatus.CONFLICT,
+      status === 'arquivada' ? 'arquivada' : 'ja_disparada',
+      status === 'arquivada'
+        ? 'Ação arquivada não pode ser editada.'
+        : `A ação está em "${ROTULO_STATUS_ACAO[status]}": o que já foi disparado não muda. Crie uma nova ação.`,
+    );
+  }
+
+  async marcarDisparada(s: SessaoAtual, id: string, d: MarcarDisparada, ip: string | null) {
+    const quando = new Date(d.disparadaEm);
+    // 1 min de folga para o relógio do navegador.
+    if (quando.getTime() > Date.now() + 60_000)
+      throw new ErroApi(HttpStatus.BAD_REQUEST, 'validacao', 'A data do disparo não pode ser no futuro.', [
+        { campo: 'disparadaEm', mensagem: 'A data do disparo não pode ser no futuro.' },
+      ]);
     await this.banco.comTenant(s.tenantId, async (c) => {
-      const r = await c.query(
-        "UPDATE acoes SET status = 'arquivada', atualizado_em = now() WHERE id = $1 AND status <> 'arquivada'",
-        [id],
-      );
-      if (!r.rowCount) throw naoEncontrado('Ação');
-      await auditar(c, {
-        tenantId: s.tenantId,
-        usuarioId: s.usuarioId,
-        acao: 'acao.arquivada',
-        entidade: 'acao',
-        entidadeId: id,
+      await mudarStatus(c, s, id, 'disparada', {
         ip,
+        metadados: { disparadaEm: quando.toISOString(), quemSubiu: d.quemSubiu },
       });
+      await c.query(
+        'UPDATE acoes SET disparada_em = $2, disparo_quem_subiu = $3, disparo_registrado_por = $4 WHERE id = $1',
+        [id, quando, d.quemSubiu, s.usuarioId],
+      );
+    });
+    return this.obter(s, id);
+  }
+
+  async concluir(s: SessaoAtual, id: string, ip: string | null) {
+    await this.banco.comTenant(s.tenantId, (c) => mudarStatus(c, s, id, 'concluida', { ip }));
+    return this.obter(s, id);
+  }
+
+  /** Quadro "Credor pronto para disparo?" do passo 1 do assistente. */
+  async prontidao(s: SessaoAtual, kitId: string) {
+    return this.banco.comTenant(s.tenantId, async (c) => {
+      const kit = (
+        await c.query<{
+          tipo: 'tenant' | 'credor';
+          arquivado: boolean;
+          dominios_permitidos: string[];
+          janela_disparo: JanelaDisparo;
+        }>('SELECT tipo, arquivado, dominios_permitidos, janela_disparo FROM brand_kits WHERE id = $1', [kitId])
+      ).rows[0];
+      if (!kit) throw naoEncontrado('Credor');
+      const auts = (
+        await c.query<{ inicio: string; fim: string; revogada_em: Date | null }>(
+          'SELECT vigencia_inicio::text AS inicio, vigencia_fim::text AS fim, revogada_em FROM brand_kit_autorizacoes WHERE brand_kit_id = $1',
+          [kitId],
+        )
+      ).rows.map((a) => ({
+        vigenciaInicio: a.inicio,
+        vigenciaFim: a.fim,
+        revogadaEm: a.revogada_em?.toISOString() ?? null,
+      }));
+      const centro = await c.query(
+        'SELECT 1 FROM kolmeya_centros_custo WHERE brand_kit_id = $1 AND ativo AND NOT ficticio',
+        [kitId],
+      );
+      return prontidaoCredor(kitId, {
+        autorizado: liberacaoExportacao(kit, situacaoAutorizacao(auts, hojeBr())).liberada,
+        dominio: kit.dominios_permitidos.length > 0,
+        horario: janelaEfetiva(kit.janela_disparo).length > 0,
+        centroCusto: Boolean(centro.rowCount),
+      });
+    });
+  }
+
+  /** Operação › Retornos: histórico de todas as ações. */
+  async listarRetornos(s: SessaoAtual) {
+    return this.banco.comTenant(s.tenantId, async (c) => {
+      const { rows } = await c.query<{
+        id: string;
+        acao_id: string;
+        codigo: string;
+        nome: string;
+        nome_arquivo: string;
+        resumo: unknown;
+        criado_em: Date;
+        blacklist: { nome: string; linhas: number; chave: string | null } | null;
+      }>(
+        `SELECT r.id, r.acao_id, a.codigo, a.nome, r.nome_arquivo, r.resumo, r.criado_em, r.blacklist
+           FROM retornos r JOIN acoes a ON a.id = r.acao_id ORDER BY r.criado_em DESC LIMIT 100`,
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        acaoId: r.acao_id,
+        acaoCodigo: r.codigo,
+        acaoNome: r.nome,
+        nomeArquivo: r.nome_arquivo,
+        resumo: r.resumo,
+        criadoEm: r.criado_em.toISOString(),
+        blacklist: r.blacklist
+          ? { nome: r.blacklist.nome, linhas: r.blacklist.linhas, disponivel: Boolean(r.blacklist.chave) }
+          : null,
+      }));
     });
   }
 
@@ -367,8 +508,9 @@ export class AcoesService {
           arquivos: ArquivoMailing[];
           criado_por: string | null;
           tem_ficha: boolean;
+          versao_regras: number;
         }>(
-          `SELECT e.id, e.status, e.total_linhas, e.total_excecoes, e.expira_em, e.criado_em, e.arquivos, u.nome AS criado_por, e.ficha IS NOT NULL AS tem_ficha
+          `SELECT e.id, e.versao_regras, e.status, e.total_linhas, e.total_excecoes, e.expira_em, e.criado_em, e.arquivos, u.nome AS criado_por, e.ficha IS NOT NULL AS tem_ficha
              FROM action_exports e LEFT JOIN users u ON u.id = e.criado_por WHERE e.acao_id = $1 ORDER BY e.criado_em DESC`,
           [id],
         )
@@ -379,6 +521,7 @@ export class AcoesService {
         excecoes: e.total_excecoes,
         arquivos: e.arquivos.length,
         temFicha: e.tem_ficha,
+        regrasAntigas: e.versao_regras < 2,
         expiraEm: e.expira_em.toISOString(),
         criadoEm: e.criado_em.toISOString(),
         criadoPor: e.criado_por,
@@ -410,6 +553,8 @@ export class AcoesService {
       }));
       return {
         ...publicaAcao(ctx.acao),
+        tipoDescrito: ctx.tipoDescrito,
+        regua: ctx.regua,
         credor: {
           id: ctx.kit.id,
           nome: ctx.kit.nome,
@@ -454,14 +599,16 @@ export class AcoesService {
       { acaoId: id },
       async (c) => {
         const a = (
-          await c.query<{ segment_id: string; status: string }>(
+          await c.query<{ segment_id: string; status: StatusAcao }>(
             'SELECT segment_id, status FROM acoes WHERE id = $1 FOR UPDATE',
             [id],
           )
         ).rows[0];
         if (!a) throw naoEncontrado('Ação');
-        if (a.status === 'arquivada') throw new ErroApi(HttpStatus.CONFLICT, 'arquivada', 'Ação arquivada.');
+        this.exigirEditavel(a.status);
         await this.dados.validarPedidoSnapshot(c, s, a.segment_id, entrada.versao, id, ip);
+        // Público novo: a conferência anterior não vale mais.
+        if (a.status !== 'rascunho') await mudarStatus(c, s, id, 'rascunho', { ip });
         return { segmentoId: a.segment_id };
       },
     );
@@ -470,6 +617,7 @@ export class AcoesService {
   async pedirQualidade(s: SessaoAtual, id: string) {
     return this.jobs.enfileirar(s, 'qualidade', {}, { acaoId: id }, async (c) => {
       const ctx = await this.contexto(c, id);
+      this.exigirEditavel(ctx.acao.status);
       if (ctx.bloqueiosQualidade.length) throw bloqueado(ctx.bloqueiosQualidade);
     });
   }
@@ -478,6 +626,11 @@ export class AcoesService {
     return this.jobs.enfileirar(s, 'exportacao', {}, { acaoId: id }, async (c) => {
       const ctx = await this.contexto(c, id);
       if (ctx.bloqueiosExportacao.length) throw bloqueado(ctx.bloqueiosExportacao);
+      if (ctx.acao.status !== 'pronta' && ctx.acao.status !== 'arquivo_gerado') {
+        if (ctx.acao.status === 'rascunho')
+          throw new ErroApi(HttpStatus.CONFLICT, 'conferir_antes', 'Confira a ação antes de gerar o arquivo.');
+        throw transicaoInvalida(ctx.acao.status, 'arquivo_gerado');
+      }
       await auditar(c, {
         tenantId: s.tenantId,
         usuarioId: s.usuarioId,
@@ -506,13 +659,15 @@ export class AcoesService {
           ficha: FichaGuardada | null;
           expira_em: Date;
           criado_em: Date;
+          versao_regras: number;
         }>(
-          'SELECT id, acao_id, status, manifesto, arquivos, excecoes, ficha, expira_em, criado_em FROM action_exports WHERE id = $1',
+          'SELECT id, versao_regras, acao_id, status, manifesto, arquivos, excecoes, ficha, expira_em, criado_em FROM action_exports WHERE id = $1',
           [id],
         )
       ).rows[0];
       if (!e) throw naoEncontrado('Exportação');
-      const disponivel = e.status === 'pronta' && e.expira_em > new Date();
+      const regrasAntigas = e.versao_regras < 2;
+      const disponivel = !regrasAntigas && e.status === 'pronta' && e.expira_em > new Date();
       const pub = (a: ArquivoMailing) => ({
         nome: a.nome,
         linhas: a.linhas,
@@ -527,6 +682,7 @@ export class AcoesService {
         acaoId: e.acao_id,
         status: e.status,
         disponivel,
+        regrasAntigas,
         expiraEm: e.expira_em.toISOString(),
         criadoEm: e.criado_em.toISOString(),
         manifesto: e.manifesto,
@@ -591,17 +747,24 @@ export class AcoesService {
         excecoes: ArquivoMailing;
         ficha: FichaGuardada | null;
         codificacao: string | null;
+        versao_regras: number;
       }>(
-        "SELECT status, expira_em, arquivos, excecoes, ficha, manifesto #>> '{perfil,codificacao}' AS codificacao FROM action_exports WHERE id = $1",
+        "SELECT versao_regras, status, expira_em, arquivos, excecoes, ficha, manifesto #>> '{perfil,codificacao}' AS codificacao FROM action_exports WHERE id = $1",
         [id],
       )
     ).rows[0];
     if (!e) throw naoEncontrado('Exportação');
+    if (e.versao_regras < 2)
+      throw new ErroApi(
+        HttpStatus.GONE,
+        'regras_antigas',
+        'Arquivo gerado com regras antigas: o download está bloqueado. Gere o arquivo de novo.',
+      );
     if (e.status !== 'pronta' || e.expira_em <= new Date())
       throw new ErroApi(
         HttpStatus.GONE,
         'expirada',
-        'Os arquivos desta exportação já foram removidos. Fica só o manifesto; gere uma nova exportação.',
+        'Estes arquivos já foram removidos pelo prazo. Gere o arquivo de novo.',
       );
     const a =
       arquivo === 'excecoes'

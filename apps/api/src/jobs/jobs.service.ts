@@ -18,9 +18,13 @@ interface LinhaJob {
   resultado: unknown;
   criado_em: Date;
   concluido_em: Date | null;
+  worker_parado: boolean;
 }
 
-export const COLUNAS_JOB = 'id, tipo, status, progresso, etapa, erro, resultado, criado_em, concluido_em';
+/** Esperando há mais de 30 s e nenhum worker deu sinal nesse tempo (sequência worker_sinal). */
+export const COLUNAS_JOB = `id, tipo, status, progresso, etapa, erro, resultado, criado_em, concluido_em,
+  (status IN ('pendente', 'executando') AND atualizado_em < now() - interval '30 seconds'
+    AND (SELECT last_value FROM worker_sinal) < extract(epoch FROM now())::bigint - 30) AS worker_parado`;
 
 export const publicaJob = (j: LinhaJob): JobPublico => ({
   id: j.id,
@@ -32,6 +36,7 @@ export const publicaJob = (j: LinhaJob): JobPublico => ({
   resultado: j.resultado,
   criadoEm: j.criado_em.toISOString(),
   concluidoEm: j.concluido_em?.toISOString() ?? null,
+  workerParado: j.worker_parado,
 });
 
 export interface RefsJob {

@@ -19,6 +19,8 @@ import {
   Objetivo,
   ReprovarFraseologia,
   StatusFraseologia,
+  SugerirCodigo,
+  TipoAcao,
   ValidarFraseologia,
 } from '@crm/contracts';
 import { z } from 'zod';
@@ -28,6 +30,7 @@ import { FraseologiaService } from './fraseologia.service.js';
 const uuid = new ParseUUIDPipe();
 const Filtros = z.object({
   brandKitId: z.uuid().optional(),
+  tipo: TipoAcao.optional(),
   objetivo: Objetivo.optional(),
   status: StatusFraseologia.optional(),
   fase: Fase.optional(),
@@ -38,7 +41,6 @@ const Filtros = z.object({
     .optional()
     .transform((v) => v === '1'),
 });
-const FaseQuery = z.object({ fase: Fase, brandKitId: z.uuid().optional() });
 
 @Controller('v1/fraseologias')
 export class FraseologiaController {
@@ -67,8 +69,8 @@ export class FraseologiaController {
 
   @Get('codigo-sugerido')
   @Requer('criar_acao')
-  codigo(@Sessao() s: SessaoAtual, @Query(new ValidacaoZod(FaseQuery)) q: z.output<typeof FaseQuery>) {
-    return this.fraseologia.sugerirCodigo(s, q.fase, q.brandKitId ?? null);
+  codigo(@Sessao() s: SessaoAtual, @Query(new ValidacaoZod(SugerirCodigo)) q: z.output<typeof SugerirCodigo>) {
+    return this.fraseologia.sugerirCodigo(s, q.etapa ?? q.objetivo!, q.brandKitId ?? null);
   }
 
   @Get()

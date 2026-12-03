@@ -8,23 +8,22 @@ import { hojeBr, normalizarCpfCnpj, type EventoRetorno, type MapeamentoRetorno }
 import { normalizarTelefoneBr } from '@crm/leads';
 import { arquivoBlacklist, normalizarEvento, soDigitos, telefoneKolmeya } from '@crm/mailing';
 import { auditar } from '../auditoria/auditoria.js';
+import { mudarStatus } from './ciclo.js';
 import type { SessaoAtual } from '../comum/http.js';
 import { lerArquivo } from '../dados/conectores/arquivo.js';
 import type { Progresso } from '../dados/dados.service.js';
 import { ErroJob, type DependenciasMailing } from './mailing.js';
 
-/**
- * Telefones da ação com o Cod_Modelo, a variação e o CPF (hash) da exportação mais recente. $1 = ação.
- * O id do retrato sai do manifesto numa CTE materializada de propósito: sob RLS, uma condição de join
- * calculada com `#>>` não entra no índice, e a consulta passa de 5 minutos com 100 mil linhas.
- */
+// Duas consultas em vez de um JOIN: sob RLS e sem estatísticas, o plano do JOIN varria o retrato inteiro a
+// cada linha exportada. O retrato é lido numa passada só e cruzado aqui, em memória.
 export const SQL_EXPORTADOS = `WITH e AS MATERIALIZED (
     SELECT id, criado_em, (manifesto #>> '{snapshot,id}')::uuid AS snapshot_id FROM action_exports WHERE acao_id = $1
   )
-  SELECT DISTINCT ON (el.telefone_hash) el.telefone_hash, el.cod_modelo, el.variacao, sl.cpf_cnpj_hash AS cpf_hash
+  SELECT DISTINCT ON (el.telefone_hash) el.telefone_hash, el.cod_modelo, el.variacao, e.snapshot_id, el.lead_ordem
     FROM export_linhas el JOIN e ON e.id = el.export_id
-    LEFT JOIN snapshot_leads sl ON sl.snapshot_id = e.snapshot_id AND sl.ordem = el.lead_ordem
    ORDER BY el.telefone_hash, e.criado_em DESC`;
+
+export const SQL_CPFS_DO_RETRATO = 'SELECT ordem, cpf_cnpj_hash FROM snapshot_leads WHERE snapshot_id = $1';
 
 export interface ResumoRetorno {
   linhas: number;
@@ -73,13 +72,35 @@ export async function processarRetorno(
     ).rows[0];
     if (!r) throw new ErroJob('Retorno não encontrado.');
     // Telefone → Cod_Modelo, variação e CPF (hash) da exportação mais recente da ação que o incluiu.
-    const exportados = (
-      await c.query<{ telefone_hash: Buffer; cod_modelo: string; variacao: string; cpf_hash: Buffer | null }>(
-        SQL_EXPORTADOS,
-        [r.acao_id],
-      )
+    const linhas = (
+      await c.query<{
+        telefone_hash: Buffer;
+        cod_modelo: string;
+        variacao: string;
+        snapshot_id: string | null;
+        lead_ordem: number;
+      }>(SQL_EXPORTADOS, [r.acao_id])
     ).rows;
-    return { ...r, exportados: new Map(exportados.map((x) => [hex(x.telefone_hash), x])) };
+    const cpfs = new Map<string, Map<number, Buffer>>();
+    for (const id of new Set(linhas.map((x) => x.snapshot_id))) {
+      if (!id) continue;
+      const doRetrato = await c.query<{ ordem: number; cpf_cnpj_hash: Buffer | null }>(SQL_CPFS_DO_RETRATO, [id]);
+      cpfs.set(
+        id,
+        new Map(doRetrato.rows.flatMap((x) => (x.cpf_cnpj_hash ? [[x.ordem, x.cpf_cnpj_hash] as const] : []))),
+      );
+    }
+    const exportados = new Map(
+      linhas.map((x) => [
+        hex(x.telefone_hash),
+        {
+          cod_modelo: x.cod_modelo,
+          variacao: x.variacao,
+          cpf_hash: (x.snapshot_id && cpfs.get(x.snapshot_id)?.get(x.lead_ordem)) || null,
+        },
+      ]),
+    );
+    return { ...r, exportados };
   });
   if (!ret.arquivo_chave) throw new ErroJob('O arquivo deste retorno já foi processado.');
 
@@ -247,6 +268,13 @@ export async function processarRetorno(
           d.config.MAILING_DIAS_ARQUIVO,
         ],
       );
+      // O retorno prova que a ação foi disparada. Em outras etapas ele entra do mesmo jeito (o "SAIR" nunca é
+      // recusado), só não muda a etapa.
+      const status = (
+        await c.query<{ status: string }>('SELECT status FROM acoes WHERE id = $1 FOR UPDATE', [ret.acao_id])
+      ).rows[0]?.status;
+      if (status === 'arquivo_gerado' || status === 'disparada')
+        await mudarStatus(c, s, ret.acao_id, 'retorno_importado');
       await auditar(c, {
         tenantId: s.tenantId,
         usuarioId: s.usuarioId,

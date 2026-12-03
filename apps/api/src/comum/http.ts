@@ -21,6 +21,31 @@ export class ErroApi extends HttpException {
   }
 }
 
+const NOME_CAMPO: Record<string, string> = {
+  nome: 'Nome',
+  email: 'E-mail',
+  senha: 'Senha',
+  texto: 'Texto',
+  codigo: 'Código',
+  brandKitId: 'Credor',
+  segmentoId: 'Público',
+  link: 'Link',
+  dataLimite: 'Data limite',
+  dataDisparo: 'Data do disparo',
+  horaInicio: 'Horário de início',
+  variacoes: 'Textos',
+};
+
+/** Diz o que está errado, campo a campo: nunca um "confira os campos" genérico. */
+export function mensagemDeValidacao(issues: readonly { path: PropertyKey[]; message: string }[]): string {
+  const frases = issues.map((i) => {
+    const campo = i.path.filter((p) => typeof p === 'string').join('.');
+    // Mensagem nossa já é uma frase; a genérica do zod (em inglês) vira o nome do campo.
+    return /^(Invalid|Too |Unrecognized)/.test(i.message) ? `${NOME_CAMPO[campo] ?? campo}: valor inválido.` : i.message;
+  });
+  return [...new Set(frases)].join(' ');
+}
+
 @Injectable()
 export class ValidacaoZod<T> implements PipeTransform<unknown, T> {
   constructor(private readonly esquema: ZodType<T>) {}
@@ -30,7 +55,7 @@ export class ValidacaoZod<T> implements PipeTransform<unknown, T> {
       throw new ErroApi(
         HttpStatus.BAD_REQUEST,
         'validacao',
-        'Confira os campos destacados.',
+        mensagemDeValidacao(r.error.issues),
         r.error.issues.map((i) => ({ campo: i.path.join('.'), mensagem: i.message })),
       );
     }

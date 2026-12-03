@@ -45,6 +45,11 @@ export class ExecutorJobs {
     this.dados = new DadosService(d.banco, d.cifra, d.config, d.limites, d.armazenamento);
   }
 
+  /** Sinal de vida do worker: a tela avisa quando ele some por mais de 30 s. */
+  async sinal(): Promise<void> {
+    await this.d.banco.pool.query("SELECT setval('worker_sinal', extract(epoch FROM now())::bigint)");
+  }
+
   private async reservar(id: string | null): Promise<Reserva | null> {
     const { rows } = await this.d.banco.pool.query<Reserva>(
       'SELECT id, tenant_id, tipo FROM jobs_reservar($1)',

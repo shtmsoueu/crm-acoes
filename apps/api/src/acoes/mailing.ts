@@ -6,8 +6,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   hojeBr,
+  degrauDoLead,
   linkNoDominioOficial,
-  ROTULO_FASE,
+  ROTULO_ETAPA_VENCIMENTO,
+  ROTULO_OBJETIVO_ATIVO,
+  usaRegua,
   ROTULO_MOTIVO_EXCECAO,
   type CampoMailing,
   type FichaDisparo,
@@ -38,6 +41,7 @@ import { transliterarPtBr } from '@crm/sms-counter';
 import type pg from 'pg';
 import Cursor from 'pg-cursor';
 import { auditar } from '../auditoria/auditoria.js';
+import { mudarStatus } from './ciclo.js';
 import type { SessaoAtual } from '../comum/http.js';
 import type { Config } from '../config.js';
 import type { Armazenamento } from '../dados/armazenamento.js';
@@ -109,6 +113,8 @@ export async function gerarMailing(
   if (!ctx) throw new ErroJob('Ação não encontrada.');
   const bloqueios = o.gravar ? ctx.bloqueiosExportacao : ctx.bloqueiosQualidade;
   if (bloqueios.length) throw new ErroJob(bloqueios.join(' '));
+  if (o.gravar && ctx.acao.status !== 'pronta' && ctx.acao.status !== 'arquivo_gerado')
+    throw new ErroJob('Confira a ação antes de gerar o arquivo.');
 
   const { suprimidos, invalidos } = await d.banco.comTenant(s.tenantId, async (c) => {
     const sup = (
@@ -133,7 +139,13 @@ export async function gerarMailing(
   const execucao = new Execucao(d, s, ctx, o, suprimidos, invalidos);
   if (!o.gravar) {
     await d.banco.comTenant(s.tenantId, (r) => execucao.percorrer(r, null));
-    return { qualidade: execucao.qualidade(), exportacaoId: null };
+    const qualidade = execucao.qualidade();
+    // Conferida e sem nada que barre o arquivo: a ação passa a "pronta" (se ninguém a editou no meio).
+    if (qualidade.linhas > 0 && ctx.bloqueiosExportacao.length === 0 && ctx.acao.status === 'rascunho')
+      await d.banco.comTenant(s.tenantId, (c) =>
+        mudarStatus(c, s, acaoId, 'pronta', { seNaoEditadaDesde: ctx.acao.atualizado_em }),
+      );
+    return { qualidade, exportacaoId: null };
   }
   try {
     const exportacaoId = await d.banco.comTenant(s.tenantId, async (w) => {
@@ -150,7 +162,9 @@ export async function gerarMailing(
 class Execucao {
   private readonly exportacaoId = randomUUID();
   private readonly variacoes: Map<string, ContextoAcao['variacoes'][number]>;
-  private readonly ab;
+  /** Um sorteio A/B por grupo (etapa/faixa); '' = textos para todos. */
+  private readonly ab = new Map<string, ReturnType<typeof criarDistribuidorAB>>();
+  private readonly porRegua: boolean;
   private readonly precisaCpf: boolean;
   /** Data do nome do arquivo em America/Sao_Paulo (item 6). */
   private readonly hoje = hojeBr().replace(/-/g, '');
@@ -198,10 +212,18 @@ class Execucao {
   ) {
     this.variacoes = new Map(ctx.variacoes.map((v) => [v.rotulo, v]));
     // Mesma semente na qualidade e na exportação do mesmo snapshot: o sorteio é o mesmo nas duas.
-    this.ab = criarDistribuidorAB(
-      ctx.variacoes.map((v) => v.rotulo),
-      `${ctx.acao.id}:${ctx.snapshot!.id}`,
+    this.porRegua = usaRegua(
+      ctx.acao.tipo_acao,
+      ctx.variacoes.map((v) => v.grupo),
     );
+    const semente = `${ctx.acao.id}:${ctx.snapshot!.id}`;
+    const grupos = new Map<string, string[]>();
+    for (const v of ctx.variacoes) {
+      const g = this.porRegua ? (v.grupo ?? '') : '';
+      grupos.set(g, [...(grupos.get(g) ?? []), v.rotulo]);
+    }
+    for (const [g, rotulos] of grupos)
+      this.ab.set(g, criarDistribuidorAB(rotulos, g ? `${semente}:${g}` : semente));
     const campos = new Set((ctx.perfil?.colunas ?? []).map((c) => c.campo));
     this.precisaCpf = ctx.marcadores.has('cpf_final') || campos.has('cpf_final') || campos.has('cpf_cnpj');
     this.usaLink = ctx.marcadores.has('link') || campos.has('link');
@@ -299,7 +321,13 @@ class Execucao {
         continue;
       }
 
-      const rotulo = this.ab.atribuir(estrato);
+      const grupo = this.porRegua ? degrauDoLead(this.ctx.regua, lead.dias_atraso) : '';
+      const sorteio = grupo === null ? undefined : this.ab.get(grupo);
+      if (!sorteio) {
+        this.excecao(l.ordem, lead, e164, 'fora_da_regua', lead.dias_atraso === null ? 'sem dias de atraso' : `${lead.dias_atraso} dias`);
+        continue;
+      }
+      const rotulo = sorteio.atribuir(estrato);
       const variacao = this.variacoes.get(rotulo)!;
       const whatsapp = this.ctx.whatsapps.length
         ? this.ctx.whatsapps[this.whatsappIndice % this.ctx.whatsapps.length]!
@@ -405,7 +433,7 @@ class Execucao {
       banco_origem: x.valores.banco_origem ?? '',
       data_limite: x.valores.data_limite ?? '',
       credor: this.ctx.kit.nome,
-      fase: ROTULO_FASE[this.ctx.acao.fase],
+      fase: this.rotuloDoTexto(x.variacao),
       acao: this.ctx.acao.nome,
       janela: this.ctx.janelaTexto,
       cpf_cnpj: x.cpf ? soDigitos(x.cpf) : '',
@@ -473,6 +501,13 @@ class Execucao {
     );
   }
 
+  /** Etapa (vencimentos) ou objetivo (ativo) do texto, para a coluna "fase" do arquivo. */
+  private rotuloDoTexto(v: ContextoAcao['variacoes'][number]): string {
+    return v.tipo === 'vencimentos'
+      ? (ROTULO_ETAPA_VENCIMENTO[v.fase as keyof typeof ROTULO_ETAPA_VENCIMENTO] ?? v.fase ?? '')
+      : (ROTULO_OBJETIVO_ATIVO[v.objetivo as keyof typeof ROTULO_OBJETIVO_ATIVO] ?? v.objetivo);
+  }
+
   private variaveisNome(codModelo: string, seq: string) {
     // Um arquivo por variação: sem {codmodelo} no modelo do nome, o código entra na parte (senão A e B dariam o mesmo nome).
     const modelo = this.ctx.perfil!.nomeArquivo;
@@ -480,13 +515,20 @@ class Execucao {
     return {
       codacao: this.ctx.acao.codigo,
       carteira: this.ctx.kit.nome,
-      fase: this.ctx.acao.fase,
+      fase: this.faseDoNome(codModelo),
       codmodelo: codModelo,
       credor: this.ctx.kit.nome,
       acao: this.ctx.acao.nome,
       data: this.hoje,
       seq,
     };
+  }
+
+  /** {fase} no nome do arquivo: a etapa/objetivo do texto; nos arquivos da ação toda, o tipo. */
+  private faseDoNome(codModelo: string): string {
+    const v = this.ctx.variacoes.find((x) => x.codigo === codModelo);
+    if (!v) return this.ctx.acao.tipo_acao;
+    return v.tipo === 'vencimentos' ? (v.fase ?? v.tipo) : v.objetivo;
   }
 
   private async gravarParte(p: { variacao: string; conteudo: string[]; linhas: number; seq: number }) {
@@ -518,7 +560,7 @@ class Execucao {
       acao: {
         codigo: this.ctx.acao.codigo,
         nome: this.ctx.acao.nome,
-        fase: this.ctx.acao.fase,
+        fase: this.ctx.tipoDescrito,
         credor: this.ctx.kit.nome,
       },
       layoutKolmeya: perfil.layoutKolmeya,
@@ -645,7 +687,9 @@ class Execucao {
         id: this.ctx.acao.id,
         codigo: this.ctx.acao.codigo,
         nome: this.ctx.acao.nome,
-        fase: this.ctx.acao.fase,
+        tipo: this.ctx.acao.tipo_acao,
+        objetivo: this.ctx.acao.objetivo,
+        regua: this.porRegua ? this.ctx.regua : [],
         canal: this.ctx.acao.canal,
         regraTelefone: this.ctx.acao.regra_telefone,
         maxTelefones: this.ctx.acao.max_telefones,
@@ -663,6 +707,7 @@ class Execucao {
       },
       fraseologias: this.ctx.variacoes.map((v) => ({
         variacao: v.rotulo,
+        grupo: v.grupo,
         codModelo: v.codigo,
         versao: v.versao,
         id: v.fraseologiaId,
@@ -718,9 +763,9 @@ class Execucao {
         ficha ? JSON.stringify(ficha) : null,
       ],
     );
-    await w.query("UPDATE acoes SET status = 'exportada', atualizado_em = now() WHERE id = $1", [
-      this.ctx.acao.id,
-    ]);
+    // Confere de novo dentro da transação: se a ação foi editada ou disparada no meio, nada é gravado.
+    if (!(await mudarStatus(w, this.s, this.ctx.acao.id, 'arquivo_gerado', { seNaoEditadaDesde: this.ctx.acao.atualizado_em })))
+      throw new ErroJob('A ação mudou enquanto o arquivo era gerado. Confira e gere de novo.');
     await auditar(w, {
       tenantId: this.s.tenantId,
       usuarioId: this.s.usuarioId,

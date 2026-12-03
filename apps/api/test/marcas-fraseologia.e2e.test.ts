@@ -314,7 +314,7 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
   it('gera com o LLM fake: contagem por código, ≥ 3 aprovadas, código sugerido e uso registrado', async () => {
     const r = await post(
       '/v1/fraseologias/gerar',
-      { brandKitId: kitId, fase: 'atraso', objetivo: 'oferta_desconto' },
+      { brandKitId: kitId, tipo: 'ativo', objetivo: 'oferta_desconto' },
       analista,
     ).expect(200);
     expect(r.body.provedor).toBe('fake');
@@ -324,8 +324,8 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
     );
     expect(ok.length).toBeGreaterThanOrEqual(3);
     expect(ok[0].texto).toContain('ate 90%'); // a oferta vigente, não a vencida de 99%
-    expect(r.body.variacoes[0].codigoSugerido).toBe('SMS-ATR-1');
-    expect(r.body.variacoes[1].codigoSugerido).toBe('SMS-ATR-2');
+    expect(r.body.variacoes[0].codigoSugerido).toBe('SMS-DES-1');
+    expect(r.body.variacoes[1].codigoSugerido).toBe('SMS-DES-2');
     const uso = await ctx.admin.query(
       "SELECT provedor, tokens_entrada FROM usage_events WHERE tenant_id = $1 AND tipo = 'llm_fraseologia'",
       [owner.tenantId],
@@ -336,7 +336,8 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
   it('validador: oferta acima da publicada é barrada; pior caso do banco de origem vem do mapeamento do tenant', async () => {
     const acima = await post('/v1/fraseologias/validar', {
       brandKitId: kitId,
-      fase: 'atraso',
+      tipo: 'ativo',
+      objetivo: 'oferta_desconto',
       texto: '{primeiro_nome}, Loja Exemplo: ate 99% de desconto em {link}. SAIR p/ cancelar',
     }).expect(200);
     expect(acima.body.validacao.status).toBe('OFERTA INVÁLIDA');
@@ -344,7 +345,7 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
     const texto =
       '{primeiro_nome}, divida {banco_origem} com a Loja Exemplo. Acesse {link} ate {data_limite}. SAIR p/ cancelar';
     expect(
-      (await post('/v1/fraseologias/validar', { brandKitId: kitId, fase: 'atraso', texto }).expect(200)).body
+      (await post('/v1/fraseologias/validar', { brandKitId: kitId, tipo: 'ativo', objetivo: 'oferta_desconto', texto }).expect(200)).body
         .validacao.status,
     ).toBe('OK');
     await put('/v1/bancos-origem', {
@@ -357,7 +358,7 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
       ],
     }).expect(200);
     const longo = (
-      await post('/v1/fraseologias/validar', { brandKitId: kitId, fase: 'atraso', texto }).expect(200)
+      await post('/v1/fraseologias/validar', { brandKitId: kitId, tipo: 'ativo', objetivo: 'oferta_desconto', texto }).expect(200)
     ).body;
     expect(longo.validacao.status).toBe('ACIMA DO LIMITE');
     // o simulador recebe o mesmo pior caso que o validador usou
@@ -372,14 +373,14 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
       '{primeiro_nome}, a Loja Exemplo tem até 90% de desconto para você. Acesse {link} até {data_limite}. SAIR p/ cancelar';
     await post(
       '/v1/fraseologias',
-      { brandKitId: kitId, fase: 'atraso', objetivo: 'oferta_desconto', texto },
+      { brandKitId: kitId, tipo: 'ativo', objetivo: 'oferta_desconto', texto },
       analista,
     ).expect(400);
     const r = await post(
       '/v1/fraseologias',
       {
         brandKitId: kitId,
-        fase: 'atraso',
+        tipo: 'ativo',
         objetivo: 'oferta_desconto',
         codigo: 'sms-atr-1',
         texto,
@@ -397,7 +398,7 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
     fraseId = r.body.id;
     await post(
       '/v1/fraseologias',
-      { brandKitId: kitId, fase: 'atraso', objetivo: 'oferta_desconto', codigo: 'SMS-ATR-1', texto },
+      { brandKitId: kitId, tipo: 'ativo', objetivo: 'oferta_desconto', codigo: 'SMS-ATR-1', texto },
       analista,
     ).expect(409);
   });
@@ -443,7 +444,7 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
   it('texto barrado pelo validador não vai para revisão', async () => {
     const r = await post('/v1/fraseologias', {
       brandKitId: kitId,
-      fase: 'atraso',
+      tipo: 'ativo',
       objetivo: 'oferta_desconto',
       codigo: 'SMS-ATR-9',
       texto: '{primeiro_nome}, Loja Exemplo: ate 99% de desconto em {link}. SAIR p/ cancelar',
@@ -456,16 +457,12 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
   it('com alerta do validador, só aprova com justificativa registrada (doc 04 §8)', async () => {
     const r = await post('/v1/fraseologias', {
       brandKitId: kitId,
-      fase: 'atraso',
-      objetivo: 'lembrete',
+      tipo: 'vencimentos',
+      etapa: 'atraso',
       codigo: 'S01',
       texto: '{primeiro_nome}, Loja Exemplo lembra: sua parcela vence {data_limite}. Pague em {link}.',
     }).expect(201);
-    // Item 9: "lembrete de vencimento" em atraso também avisa (não bloqueia).
-    expect(r.body.validacao.alertas.map((a: { codigo: string }) => a.codigo).sort()).toEqual([
-      'OBJETIVO_FORA_DA_FASE',
-      'SEM_OPT_OUT',
-    ]);
+    expect(r.body.validacao.alertas.map((a: { codigo: string }) => a.codigo)).toEqual(['SEM_OPT_OUT']);
     await post(`/v1/fraseologias/${r.body.id}/enviar`, {}).expect(200);
     expect(
       (await post(`/v1/fraseologias/${r.body.id}/aprovar`, {}, aprovador).expect(422)).body.erro.codigo,
@@ -481,8 +478,8 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
   it('reprovar exige comentário; reprovada editada volta a rascunho', async () => {
     const r = await post('/v1/fraseologias', {
       brandKitId: kitId,
-      fase: 'preventivo',
-      objetivo: 'lembrete',
+      tipo: 'vencimentos',
+      etapa: 'preventivo',
       codigo: 'SMS-PRE-1',
       texto:
         '{primeiro_nome}, Loja Exemplo: sua parcela vence {data_limite}. Pague em {link}. SAIR p/ cancelar',
@@ -512,7 +509,7 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
       .body;
     expect(todas.find((f: { codigo: string }) => f.codigo === 'SMS-ATR-1')).toMatchObject({ versao: 2 });
     expect((await get('/v1/fraseologias?busca=ATR-9').expect(200)).body).toHaveLength(1);
-    expect((await get('/v1/fraseologias/codigo-sugerido?fase=atraso').expect(200)).body.codigo).toBe(
+    expect((await get('/v1/fraseologias/codigo-sugerido?tipo=vencimentos&etapa=atraso').expect(200)).body.codigo).toBe(
       'SMS-ATR-2',
     );
   });
@@ -522,8 +519,8 @@ describe('motor de fraseologia (doc 04 §8.1)', () => {
     await post(`/v1/marcas/${r.body.id}/arquivar`, {}).expect(204);
     await post('/v1/fraseologias/gerar', {
       brandKitId: r.body.id,
-      fase: 'atraso',
-      objetivo: 'lembrete',
+      tipo: 'vencimentos',
+      etapa: 'atraso',
     }).expect(422);
   });
 });
@@ -549,7 +546,7 @@ describe('isolamento entre tenants (regra 1)', () => {
     ).expect(404);
     await post(
       '/v1/fraseologias/gerar',
-      { brandKitId: id, fase: 'atraso', objetivo: 'lembrete' },
+      { brandKitId: id, tipo: 'vencimentos', etapa: 'atraso' },
       intruso,
     ).expect(404);
     expect((await get('/v1/fraseologias', intruso).expect(200)).body).toEqual([]);
@@ -557,13 +554,16 @@ describe('isolamento entre tenants (regra 1)', () => {
     await get(`/v1/fraseologias/${minha.id}`, intruso).expect(404);
     await post(`/v1/fraseologias/${minha.id}/aprovar`, {}, intruso).expect(404);
     // O mesmo código pode existir em outro tenant (unicidade é por tenant)
-    const kitIntruso = deles.find((k) => k.tipo === 'credor')!.id;
+    // Kit sem prefixo de carteira, para poder repetir o código do outro tenant.
+    const kitIntruso = (
+      await post('/v1/marcas', { tipo: 'credor', nome: 'Loja Intrusa', cores: {} }, intruso).expect(201)
+    ).body.id;
     await post(
       '/v1/fraseologias',
       {
         brandKitId: kitIntruso,
-        fase: 'atraso',
-        objetivo: 'lembrete',
+        tipo: 'vencimentos',
+        etapa: 'atraso',
         codigo: 'SMS-ATR-1',
         texto: '{primeiro_nome}, aviso: vence {data_limite}. Pague em {link}. SAIR p/ cancelar',
       },
@@ -578,15 +578,33 @@ describe('correções 1c: aprovação por outra pessoa (item 3) e código com pr
 
   it('sugere S-ATR-01 com o prefixo do kit do Serasa', async () => {
     const r = await get(
-      `/v1/fraseologias/codigo-sugerido?fase=atraso&brandKitId=${kit('credor:serasa').id}`,
+      `/v1/fraseologias/codigo-sugerido?tipo=vencimentos&etapa=atraso&brandKitId=${kit('credor:serasa').id}`,
     ).expect(200);
     expect(r.body.codigo).toBe('S-ATR-01');
+    const ativo = await get(
+      `/v1/fraseologias/codigo-sugerido?tipo=ativo&objetivo=quitacao&brandKitId=${kit('credor:serasa').id}`,
+    ).expect(200);
+    expect(ativo.body.codigo).toBe('S-QUI-01');
+  });
+
+  it('texto novo de credor com prefixo leva o código prefixado pela carteira (Etapa 1, item 11)', async () => {
+    const base = {
+      brandKitId: kit('credor:serasa').id,
+      tipo: 'vencimentos',
+      etapa: 'atraso',
+      texto: textoSerasa,
+    };
+    const sem = await post('/v1/fraseologias', { ...base, codigo: 'SMS-ATR-7' }).expect(400);
+    expect(sem.body.erro.codigo).toBe('codigo_sem_prefixo');
+    expect(sem.body.erro.mensagem).toContain('S-ATR-01');
+    const com = await post('/v1/fraseologias', { ...base, codigo: 'S-ATR-90' }).expect(201);
+    expect(com.body).toMatchObject({ codigo: 'S-ATR-90', tipo: 'vencimentos', fase: 'atraso' });
   });
 
   it('quem criou ou editou não aprova; a regra desliga por empresa', async () => {
     const f = await post('/v1/fraseologias', {
       brandKitId: kit('credor:serasa').id,
-      fase: 'atraso',
+      tipo: 'ativo',
       objetivo: 'quitacao',
       codigo: 'S-ATR-01',
       texto: textoSerasa,
@@ -602,7 +620,7 @@ describe('correções 1c: aprovação por outra pessoa (item 3) e código com pr
       '/v1/fraseologias',
       {
         brandKitId: kit('credor:serasa').id,
-        fase: 'atraso',
+        tipo: 'ativo',
         objetivo: 'quitacao',
         codigo: 'S-ATR-02',
         texto: textoSerasa,
@@ -637,7 +655,8 @@ describe('correções 1c: aprovação por outra pessoa (item 3) e código com pr
   it('a fraseologia só aceita kit de credor (item 20)', async () => {
     const r = await post('/v1/fraseologias/validar', {
       brandKitId: kit('tenant').id,
-      fase: 'atraso',
+      tipo: 'ativo',
+      objetivo: 'oferta_desconto',
       texto: textoSerasa,
     });
     expect(r.status).toBe(400);

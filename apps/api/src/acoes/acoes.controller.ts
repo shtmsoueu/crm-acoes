@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type {} from 'multer';
-import { AcaoEntrada, ExecutarSegmento, PerfilExportacaoEntrada } from '@crm/contracts';
+import { AcaoEntrada, ExecutarSegmento, MarcarDisparada, PerfilExportacaoEntrada } from '@crm/contracts';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { ErroApi, HttpStatus, Ip, Requer, Sessao, ValidacaoZod, type SessaoAtual } from '../comum/http.js';
@@ -50,6 +50,37 @@ export class AcoesController {
   constructor(@Inject(AcoesService) private readonly acoes: AcoesService) {}
 
   // ---- Ação ---------------------------------------------------------------
+
+  @Post('acoes/:id/disparada')
+  @Requer('exportar')
+  @HttpCode(200)
+  disparada(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(MarcarDisparada)) d: MarcarDisparada,
+    @Ip() ip: string | null,
+  ) {
+    return this.acoes.marcarDisparada(s, id, d, ip);
+  }
+
+  @Post('acoes/:id/concluir')
+  @Requer('criar_acao')
+  @HttpCode(200)
+  concluir(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Ip() ip: string | null) {
+    return this.acoes.concluir(s, id, ip);
+  }
+
+  @Get('acoes/prontidao-credor/:kitId')
+  @Requer('ver')
+  prontidao(@Sessao() s: SessaoAtual, @Param('kitId', uuid) kitId: string) {
+    return this.acoes.prontidao(s, kitId);
+  }
+
+  @Get('retornos')
+  @Requer('ver')
+  retornos(@Sessao() s: SessaoAtual) {
+    return this.acoes.listarRetornos(s);
+  }
 
   @Get('acoes')
   @Requer('ver')

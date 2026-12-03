@@ -3,14 +3,19 @@
 // uma autorização que vence entre o clique e o processamento ainda bloqueia.
 import {
   descreverJanela,
+  descreverTipo,
   hojeBr,
   horaDentroDaJanela,
+  reguaPadrao,
   janelaEfetiva,
   liberacaoExportacao,
   linkNoDominioOficial,
   situacaoAutorizacao,
   vigenteEm,
+  type DegrauRegua,
   type Fase,
+  type StatusAcao,
+  type TipoAcao,
   type JanelaDisparo,
   type LiberacaoExportacao,
   type ModoLote,
@@ -20,13 +25,18 @@ import {
   type ProdutoKolmeya,
 } from '@crm/contracts';
 import { normalizarTelefoneBr } from '@crm/leads';
+import { variaveisDoMapeamento } from '@crm/fraseologia';
 import { marcadoresDoTexto } from '@crm/mailing';
 import type pg from 'pg';
 
 export interface LinhaAcao {
   id: string;
   nome: string;
-  fase: Fase;
+  tipo_acao: TipoAcao;
+  objetivo: string | null;
+  regua: DegrauRegua[];
+  disparada_em: Date | null;
+  disparo_quem_subiu: string | null;
   canal: 'sms';
   brand_kit_id: string;
   segment_id: string;
@@ -41,12 +51,12 @@ export interface LinhaAcao {
   data_disparo: string | null;
   hora_inicio: string | null;
   modo_lote: ModoLote;
-  status: 'rascunho' | 'exportada' | 'arquivada';
+  status: StatusAcao;
   criado_em: Date;
   atualizado_em: Date;
 }
 
-export const COLUNAS_ACAO = `id, nome, fase, canal, brand_kit_id, segment_id, snapshot_id, export_profile_id, regra_telefone, max_telefones,
+export const COLUNAS_ACAO = `id, nome, tipo_acao, objetivo, regua, disparada_em, disparo_quem_subiu, canal, brand_kit_id, segment_id, snapshot_id, export_profile_id, regra_telefone, max_telefones,
   estratificar_por, data_limite::text AS data_limite, link, codigo, data_disparo::text AS data_disparo,
   to_char(hora_inicio, 'HH24:MI') AS hora_inicio, modo_lote, status, criado_em, atualizado_em`;
 
@@ -57,7 +67,11 @@ export interface VariacaoContexto {
   versao: number;
   texto: string;
   status: string;
-  fase: Fase;
+  tipo: TipoAcao;
+  fase: Fase | null;
+  objetivo: string;
+  /** Etapa (vencimentos) ou faixa (ativo); null = todos. */
+  grupo: string | null;
   brandKitId: string;
   aprovadoPor: string | null;
   aprovadoEm: string | null;
@@ -84,6 +98,10 @@ export interface CentroCustoContexto {
 
 export interface ContextoAcao {
   acao: LinhaAcao;
+  /** "Vencimentos · Preventivo" / "Ativo · Quitação" */
+  tipoDescrito: string;
+  /** Dias de cada etapa/faixa (a da ação, ou o padrão do tipo). */
+  regua: readonly DegrauRegua[];
   kit: {
     id: string;
     nome: string;
@@ -240,12 +258,15 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
       versao: number;
       texto: string;
       status: string;
-      fase: Fase;
+      tipo_acao: TipoAcao;
+      fase: Fase | null;
+      objetivo: string;
+      grupo: string | null;
       brand_kit_id: string;
       aprovado_por: string | null;
       decidido_em: Date | null;
     }>(
-      `SELECT v.rotulo, v.fraseologia_id, f.codigo, f.versao, f.texto, f.status, f.fase, f.brand_kit_id, u.nome AS aprovado_por, f.decidido_em
+      `SELECT v.rotulo, v.grupo, v.fraseologia_id, f.codigo, f.versao, f.texto, f.status, f.tipo_acao, f.fase, f.objetivo, f.brand_kit_id, u.nome AS aprovado_por, f.decidido_em
          FROM acao_variacoes v JOIN fraseologias f ON f.id = v.fraseologia_id LEFT JOIN users u ON u.id = f.decidido_por
         WHERE v.acao_id = $1 ORDER BY v.rotulo`,
       [acaoId],
@@ -257,7 +278,10 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
     versao: v.versao,
     texto: v.texto,
     status: v.status,
+    tipo: v.tipo_acao,
     fase: v.fase,
+    objetivo: v.objetivo,
+    grupo: v.grupo,
     brandKitId: v.brand_kit_id,
     aprovadoPor: v.status === 'aprovada' ? v.aprovado_por : null,
     aprovadoEm: v.status === 'aprovada' ? (v.decidido_em?.toISOString() ?? null) : null,
@@ -285,13 +309,26 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
   const bq = (mensagem: string, onde: OndeResolver) => pendencias.push({ mensagem, onde, etapa: 'qualidade' });
   const be = (mensagem: string, onde: OndeResolver) => pendencias.push({ mensagem, onde, etapa: 'exportacao' });
   if (acao.status === 'arquivada') bq('A ação está arquivada.', 'acao');
-  if (!snap) bq('Gere o snapshot do público antes.', 'publico');
+  if (!snap) bq('Faça o retrato do público antes.', 'publico');
   if (variacoes.length === 0) bq('Escolha pelo menos um texto aprovado.', 'mensagem');
   for (const v of variacoes) {
     if (v.status !== 'aprovada')
       bq(`O texto ${v.codigo} v${v.versao} não está aprovado (só texto aprovado exporta).`, 'mensagem');
-    if (v.fase !== acao.fase) bq(`O texto ${v.codigo} é de outra fase da régua.`, 'mensagem');
+    if (v.tipo !== acao.tipo_acao) bq(`O texto ${v.codigo} é de outro tipo de ação.`, 'mensagem');
     if (v.brandKitId !== acao.brand_kit_id) bq(`O texto ${v.codigo} é de outro credor.`, 'mensagem');
+  }
+  // Item 9: o texto não nasce mais ligado a um público; quem confere as variáveis é a ação.
+  const mapeamento = (
+    await c.query<{ mapeamento: { campos: Record<string, string>; fixos: Record<string, string> } | null }>(
+      `SELECT v.definicao -> 'mapeamento' AS mapeamento FROM segments s JOIN segment_versions v ON v.segment_id = s.id AND v.numero = s.versao_atual WHERE s.id = $1`,
+      [acao.segment_id],
+    )
+  ).rows[0]?.mapeamento;
+  if (mapeamento) {
+    const disponiveis = new Set(variaveisDoMapeamento(mapeamento));
+    const faltam = [...marcadores].filter((m) => !disponiveis.has(m));
+    if (faltam.length)
+      bq(`O público escolhido não tem os dados que o texto usa: ${faltam.map((m) => `{${m}}`).join(', ')}.`, 'publico');
   }
   if ((marcadores.has('whatsapp') || campos.has('whatsapp')) && whatsapps.length === 0) {
     bq(
@@ -347,6 +384,8 @@ export async function carregarContextoAcao(c: pg.PoolClient, acaoId: string): Pr
 
   return {
     acao,
+    tipoDescrito: descreverTipo({ tipo: acao.tipo_acao, objetivo: acao.objetivo, grupos: variacoes.map((v) => v.grupo ?? v.fase) }),
+    regua: acao.regua.length ? acao.regua : reguaPadrao(acao.tipo_acao),
     kit: {
       id: kit.id,
       nome: kit.nome,

@@ -380,9 +380,9 @@ describe('isolamento nas tabelas da Fase 1c (ação, jobs, mailing, retorno)', (
       INSERT INTO brand_kits (id, tenant_id, tipo, nome) VALUES ('${KIT_A}', '${TENANT_A}', 'credor', 'Credor A'), ('${KIT_B}', '${TENANT_B}', 'credor', 'Credor B');
       INSERT INTO export_profiles (tenant_id, nome, plataforma, colunas) VALUES
         ('${TENANT_A}', 'Perfil A', 'Plataforma X', '[{"titulo":"t","campo":"telefone"}]'), ('${TENANT_B}', 'Perfil B', 'Plataforma X', '[{"titulo":"t","campo":"telefone"}]');
-      INSERT INTO acoes (id, tenant_id, nome, fase, brand_kit_id, segment_id, codigo) VALUES
-        ('${ACAO_A}', '${TENANT_A}', 'Acao A', 'atraso', '${KIT_A}', 'aaaaaaaa-3333-4000-8000-000000000001', 'A0001'),
-        ('${ACAO_B}', '${TENANT_B}', 'Acao B', 'atraso', '${KIT_B}', 'bbbbbbbb-3333-4000-8000-000000000001', 'A0001');
+      INSERT INTO acoes (id, tenant_id, nome, tipo_acao, brand_kit_id, segment_id, codigo) VALUES
+        ('${ACAO_A}', '${TENANT_A}', 'Acao A', 'ativo', '${KIT_A}', 'aaaaaaaa-3333-4000-8000-000000000001', 'A0001'),
+        ('${ACAO_B}', '${TENANT_B}', 'Acao B', 'ativo', '${KIT_B}', 'bbbbbbbb-3333-4000-8000-000000000001', 'A0001');
       INSERT INTO jobs (tenant_id, tipo, acao_id) VALUES ('${TENANT_A}', 'qualidade', '${ACAO_A}');
       INSERT INTO jobs (id, tenant_id, tipo, acao_id, criado_em) VALUES ('${JOB_B}', '${TENANT_B}', 'qualidade', '${ACAO_B}', now() - interval '1 hour');
       INSERT INTO telefones_invalidos (tenant_id, telefone_hash) VALUES ('${TENANT_A}', '\\x01'), ('${TENANT_B}', '\\x01');
@@ -413,7 +413,7 @@ describe('isolamento nas tabelas da Fase 1c (ação, jobs, mailing, retorno)', (
     await expect(
       banco.comTenant(TENANT_A, (c) =>
         c.query(
-          "INSERT INTO acoes (tenant_id, nome, fase, brand_kit_id, segment_id, codigo) VALUES ($1, 'x', 'atraso', $2, 'bbbbbbbb-3333-4000-8000-000000000001', 'A0002')",
+          "INSERT INTO acoes (tenant_id, nome, tipo_acao, brand_kit_id, segment_id, codigo) VALUES ($1, 'x', 'ativo', $2, 'bbbbbbbb-3333-4000-8000-000000000001', 'A0002')",
           [TENANT_B, KIT_B],
         ),
       ),

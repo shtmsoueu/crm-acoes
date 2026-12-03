@@ -120,7 +120,7 @@ export function FichaConteudo({ d }: { d: DetalheExportacao }) {
         <dd>{f.acao.nome}</dd>
         <dt>Carteira</dt>
         <dd>{f.acao.credor}</dd>
-        <dt>Fase</dt>
+        <dt>Tipo de ação</dt>
         <dd>{f.acao.fase}</dd>
         <dt>Gerada em</dt>
         <dd>{dataHora(d.criadoEm)}</dd>

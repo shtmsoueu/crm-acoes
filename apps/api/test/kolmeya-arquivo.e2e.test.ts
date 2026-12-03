@@ -73,7 +73,7 @@ async function baixar(
 
 async function aprovarTexto(codigo: string, texto: string): Promise<string> {
   const r = await req(analista)
-    .post('/v1/fraseologias', { brandKitId: kitId, fase: 'atraso', objetivo: 'quitacao', codigo, texto })
+    .post('/v1/fraseologias', { brandKitId: kitId, tipo: 'ativo', objetivo: 'quitacao', codigo, texto })
     .expect(201);
   expect(r.body.validacao.status, JSON.stringify(r.body.validacao)).toBe('OK');
   await req(analista).post(`/v1/fraseologias/${r.body.id}/enviar`).expect(200);
@@ -152,7 +152,7 @@ beforeAll(async () => {
 
   // Item 21: o código sugerido usa o prefixo da carteira.
   const sug = await req(analista)
-    .get(`/v1/fraseologias/codigo-sugerido?fase=atraso&brandKitId=${kitId}`)
+    .get(`/v1/fraseologias/codigo-sugerido?tipo=vencimentos&etapa=atraso&brandKitId=${kitId}`)
     .expect(200);
   expect(sug.body.codigo).toBe('LK-ATR-01');
   textoA = await aprovarTexto('LK-ATR-01', TEXTO_A);
@@ -169,20 +169,21 @@ afterAll(async () => {
 describe('ação Kolmeya: bloqueios antes do arquivo (itens 1, 4 e 25)', () => {
   const base = () => ({
     nome: 'Atraso Kolmeya dezembro',
-    fase: 'atraso',
+    tipo: 'ativo',
+    objetivo: 'quitacao',
     brandKitId: kitId,
     segmentoId,
     perfilId: perfilLeal3,
-    variacoes: [textoA, textoB],
+    variacoes: [textoA, textoB].map((fraseologiaId) => ({ fraseologiaId, grupo: null })),
     dataLimite: '2026-12-20',
     dataDisparo: DATA_DISPARO,
     horaInicio: '09:00',
     modoLote: '1000_min',
   });
 
-  it('fase vazia, link fora do domínio e horário fora da janela efetiva são recusados', async () => {
+  it('tipo vazio, link fora do domínio e horário fora da janela efetiva são recusados', async () => {
     await req(analista)
-      .post('/v1/acoes', { ...base(), fase: '' })
+      .post('/v1/acoes', { ...base(), tipo: '' })
       .expect(400);
     const link = await req(analista)
       .post('/v1/acoes', { ...base(), link: 'https://golpe.exemplo.net/x' })
@@ -258,7 +259,7 @@ describe('arquivo Kolmeya (itens 22–24)', () => {
       .replace(/-/g, '');
     for (const a of arquivos)
       expect(a.nome).toMatch(
-        new RegExp(`^${codacao}_LOJA-KOLMEYA_ATRASO_${a.codModelo}_${hoje}_01\\.txt$`, 'i'),
+        new RegExp(`^${codacao}_LOJA-KOLMEYA_QUITACAO_${a.codModelo}_${hoje}_01\\.txt$`, 'i'),
       );
     expect(arquivos.find((a) => a.variacao === 'A')!.codModelo).toBe('LK-ATR-01');
   }, 300_000);
@@ -347,7 +348,7 @@ describe('retorno manual do Kolmeya (itens 5 e 28) e painel (item 29)', () => {
   it('relatório "Disparos" em Latin-1: ação pelo job, status em português, CPF divergente e status desconhecido', async () => {
     const a = linhasPorArquivo[0]!;
     const b = linhasPorArquivo[1]!;
-    const job = `${codacao}_LOJA-KOLMEYA_ATRASO_LK-ATR-01_20261207_01`;
+    const job = `${codacao}_LOJA-KOLMEYA_QUITACAO_LK-ATR-01_20261207_01`;
     const linha = (t: string[], status: string, doc = t[2]!) =>
       [
         t[0],
