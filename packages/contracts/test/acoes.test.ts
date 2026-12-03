@@ -77,30 +77,33 @@ describe('perfil de exportação (doc 05 §2)', () => {
   });
 });
 
-describe('Ação (DC-04)', () => {
-  const base = { nome: 'Acao ficticia', brandKitId: UUID(1), segmentoId: UUID(2), variacoes: [UUID(3)] };
+describe('Ação', () => {
+  const texto = (n: number, grupo: string | null = null) => ({ fraseologiaId: UUID(n), grupo });
+  const base = { nome: 'Acao ficticia', brandKitId: UUID(1), segmentoId: UUID(2), variacoes: [texto(3)] };
 
-  it('fase é obrigatória e Quebra não é fase de ação', () => {
+  it('tipo é obrigatório; Ativo pede objetivo', () => {
     expect(AcaoEntrada.safeParse(base).success).toBe(false);
-    expect(AcaoEntrada.safeParse({ ...base, fase: 'quebra' }).success).toBe(false);
-    expect(AcaoEntrada.parse({ ...base, fase: 'atraso' })).toMatchObject({
+    expect(AcaoEntrada.safeParse({ ...base, tipo: 'ativo' }).success).toBe(false);
+    expect(AcaoEntrada.safeParse({ ...base, tipo: 'ativo', objetivo: 'quitacao' }).success).toBe(true);
+    expect(AcaoEntrada.parse({ ...base, tipo: 'vencimentos' })).toMatchObject({
       regraTelefone: 'melhor_celular',
       maxTelefones: 1,
       estratificarPor: 'faixa_atraso',
       perfilId: null,
+      objetivo: null,
+      regua: [],
     });
   });
 
-  it('de 1 a 5 textos, sem repetir; link só https', () => {
-    expect(AcaoEntrada.safeParse({ ...base, fase: 'atraso', variacoes: [] }).success).toBe(false);
-    expect(AcaoEntrada.safeParse({ ...base, fase: 'atraso', variacoes: [UUID(3), UUID(3)] }).success).toBe(
+  it('de 1 a 12 textos, sem repetir no mesmo grupo; não mistura "todos" com "por etapa"; link só https', () => {
+    const v = (variacoes: unknown) => AcaoEntrada.safeParse({ ...base, tipo: 'vencimentos', variacoes }).success;
+    expect(v([])).toBe(false);
+    expect(v([texto(3), texto(3)])).toBe(false);
+    expect(v([texto(3, 'atraso'), texto(3, 'preventivo')])).toBe(true);
+    expect(v([texto(3, 'atraso'), texto(4)])).toBe(false);
+    expect(v(Array.from({ length: 13 }, (_, i) => texto(i + 1)))).toBe(false);
+    expect(AcaoEntrada.safeParse({ ...base, tipo: 'vencimentos', link: 'http://negocie.exemplo.com.br' }).success).toBe(
       false,
     );
-    expect(
-      AcaoEntrada.safeParse({ ...base, fase: 'atraso', variacoes: [1, 2, 3, 4, 5, 6].map(UUID) }).success,
-    ).toBe(false);
-    expect(
-      AcaoEntrada.safeParse({ ...base, fase: 'atraso', link: 'http://negocie.exemplo.com.br' }).success,
-    ).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Fase } from './fraseologia';
+import { DegrauRegua, ObjetivoAtivo, TipoAcao } from './tipo-acao';
 
 // ---------------------------------------------------------------------------
 // Janela de disparo por credor (DF-07), cadastrada no Brand Kit
@@ -235,7 +235,7 @@ export const ROTULO_REGRA_TELEFONE: Readonly<Record<RegraTelefone, string>> = Ob
 export const Estratificacao = z.enum(['faixa_atraso', 'nenhum']);
 export type Estratificacao = z.infer<typeof Estratificacao>;
 
-export const ROTULOS_VARIACAO = ['A', 'B', 'C', 'D', 'E'] as const;
+export const ROTULOS_VARIACAO = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as const;
 
 const Data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.');
 
@@ -247,21 +247,39 @@ export const ROTULO_MODO_LOTE: Readonly<Record<ModoLote, string>> = Object.freez
   agendado: 'Dividir em lotes e agendar',
 });
 
-export const AcaoEntrada = z.object({
-  nome: z.string().trim().min(2).max(120),
-  fase: Fase.or(z.literal('')).refine((f) => f !== '', 'Escolha a fase da régua.').transform((f) => f as Fase),
-  brandKitId: z.uuid(),
-  segmentoId: z.uuid(),
+/** Um texto da ação. `grupo` = etapa (vencimentos) ou faixa de atraso (ativo); null = vale para todos. */
+export const TextoDaAcao = z.object({
+  fraseologiaId: z.uuid(),
+  grupo: z
+    .string()
+    .max(20)
+    .nullish()
+    .transform((v) => v || null),
+});
+export type TextoDaAcao = z.output<typeof TextoDaAcao>;
+
+const AcaoCampos = z.object({
+  nome: z.string().trim().min(2, 'Dê um nome à ação.').max(120),
+  tipo: z.enum(TipoAcao.options, 'Escolha o tipo de ação.'),
+  /** Só no tipo Ativo. */
+  objetivo: ObjetivoAtivo.nullish().transform((v) => v ?? null),
+  brandKitId: z.uuid('Escolha o credor.'),
+  segmentoId: z.uuid('Escolha o público.'),
   perfilId: z
     .uuid()
     .nullish()
     .transform((v) => v ?? null),
-  /** Fraseologias APROVADAS, na ordem das variações (A, B, …). */
+  /** Textos APROVADOS. Dois no mesmo grupo = teste A/B. */
   variacoes: z
-    .array(z.uuid())
+    .array(TextoDaAcao)
     .min(1, 'Escolha pelo menos um texto aprovado.')
-    .max(ROTULOS_VARIACAO.length)
-    .refine((v) => new Set(v).size === v.length, 'O mesmo texto foi escolhido duas vezes.'),
+    .max(ROTULOS_VARIACAO.length, `No máximo ${ROTULOS_VARIACAO.length} textos por ação.`)
+    .refine(
+      (v) => new Set(v.map((x) => `${x.fraseologiaId}:${x.grupo}`)).size === v.length,
+      'O mesmo texto foi escolhido duas vezes.',
+    ),
+  /** Dias de cada etapa/faixa. Vazia = padrão do tipo. */
+  regua: z.array(DegrauRegua).max(20).default([]),
   regraTelefone: RegraTelefone.default('melhor_celular'),
   maxTelefones: z.number().int().min(1).max(5).default(1),
   estratificarPor: Estratificacao.default('faixa_atraso'),
@@ -283,6 +301,14 @@ export const AcaoEntrada = z.object({
     .transform((v) => v ?? null),
   modoLote: ModoLote.default('1000_min'),
 });
+
+export const AcaoEntrada = AcaoCampos.superRefine((a, ctx) => {
+  const erro = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+  if (a.tipo === 'ativo' && !a.objetivo) erro('objetivo', 'Escolha o objetivo.');
+  const comGrupo = a.variacoes.filter((v) => v.grupo !== null).length;
+  if (comGrupo > 0 && comGrupo < a.variacoes.length)
+    erro('variacoes', 'Use um texto para todos ou um texto por etapa/faixa, não os dois.');
+});
 export type AcaoEntrada = z.input<typeof AcaoEntrada>;
 export type AcaoDados = z.output<typeof AcaoEntrada>;
 
@@ -299,14 +325,6 @@ export interface PendenciaAcao {
   etapa: 'qualidade' | 'exportacao';
 }
 
-export const StatusAcao = z.enum(['rascunho', 'exportada', 'arquivada']);
-export type StatusAcao = z.infer<typeof StatusAcao>;
-export const ROTULO_STATUS_ACAO: Readonly<Record<StatusAcao, string>> = Object.freeze({
-  rascunho: 'Em preparo',
-  exportada: 'Exportada',
-  arquivada: 'Arquivada',
-});
-
 // ---------------------------------------------------------------------------
 // Jobs do worker (progresso na tela)
 // ---------------------------------------------------------------------------
@@ -317,9 +335,9 @@ export const StatusJob = z.enum(['pendente', 'executando', 'concluido', 'falhou'
 export type StatusJob = z.infer<typeof StatusJob>;
 
 export const ROTULO_TIPO_JOB: Readonly<Record<TipoJob, string>> = Object.freeze({
-  snapshot: 'Snapshot do público',
-  qualidade: 'Qualidade do lote',
-  exportacao: 'Exportação do mailing',
+  snapshot: 'Retrato do público',
+  qualidade: 'Conferência',
+  exportacao: 'Geração do arquivo',
   retorno: 'Importação do retorno',
 });
 
@@ -333,6 +351,8 @@ export interface JobPublico {
   resultado: unknown;
   criadoEm: string;
   concluidoEm: string | null;
+  /** Há mais de 30 s esperando e nenhum worker deu sinal. */
+  workerParado: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -351,6 +371,7 @@ export const MotivoExcecao = z.enum([
   'link_fora_do_dominio',
   'telefone_fora_do_formato',
   'delimitador_na_mensagem',
+  'fora_da_regua',
 ]);
 export type MotivoExcecao = z.infer<typeof MotivoExcecao>;
 
@@ -366,6 +387,7 @@ export const ROTULO_MOTIVO_EXCECAO: Readonly<Record<MotivoExcecao, string>> = Ob
   link_fora_do_dominio: 'Link fora do domínio oficial',
   telefone_fora_do_formato: 'Telefone fora do formato 55 + DDD + número',
   delimitador_na_mensagem: 'Mensagem com ";" ou aspas',
+  fora_da_regua: 'Dias de atraso fora das etapas/faixas escolhidas',
 });
 
 export interface QualidadeLote {
