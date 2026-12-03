@@ -83,3 +83,9 @@ export function destinosUnicos(pendencias: readonly PendenciaAcao[], kitId: stri
   return [...vistos.values()].sort((a, b) => ordem(a) - ordem(b));
 }
 const ordem = (d: Destino) => (d.tipo === 'passo' ? d.passo : 10);
+
+/** Item 10: variáveis dos textos escolhidos que o operador preenche na ação. {data} é apelido de {data_limite}. */
+export function exigidosPelosTextos(textos: readonly string[]): { dataLimite: boolean; link: boolean } {
+  const usa = (v: string) => textos.some((t) => t.includes(`{${v}}`));
+  return { dataLimite: usa('data_limite') || usa('data'), link: usa('link') };
+}

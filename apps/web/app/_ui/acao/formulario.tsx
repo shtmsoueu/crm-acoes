@@ -19,6 +19,7 @@ import { validarSmsDf01 } from '@crm/sms-counter';
 import { MessageSquareText, Palette, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { exigidosPelosTextos } from '@/lib/preparo';
 import { Botao, Caixa, Entrada, Selecao } from '@/app/_ui/campos';
 import { PrepararArquivo } from '@/app/_ui/acao/preparo';
 import { Erro, Estados, useCarga, Vazio } from '@/app/_ui/estados';
@@ -140,6 +141,10 @@ export function FormularioAcao({
   );
   const mudar = (p: Partial<ValoresAcao>) => setV((x) => ({ ...x, ...p }));
   const campos = erro instanceof ErroHttp ? erro.campos : {};
+  const escolhidos = v.variacoes
+    .map((id) => textos.dados?.find((t) => t.id === id))
+    .filter(Boolean) as Fraseologia[];
+  const exigidos = exigidosPelosTextos(escolhidos.map((t) => t.texto));
 
   function faltaNoPasso(n: number, kits: KitResumo[]): string | null {
     if (n === 0) {
@@ -156,6 +161,8 @@ export function FormularioAcao({
       const kit = kits.find((k) => k.id === v.brandKitId);
       if (kit && v.dataDisparo && v.horaInicio && !horaDentroDaJanela(kit.janelaDisparo, v.dataDisparo, v.horaInicio))
         return 'O horário de início está fora da janela do credor nesse dia.';
+      if (exigidos.dataLimite && !v.dataLimite) return 'O texto escolhido usa a data limite: informe a data.';
+      if (exigidos.link && !v.link) return 'O texto escolhido usa link: informe o link.';
     }
     return null;
   }
@@ -201,9 +208,29 @@ export function FormularioAcao({
         const janela = kit ? janelaEfetiva(kit.janelaDisparo) : [];
         const faixa = kit && v.dataDisparo ? faixaDoDia(kit.janelaDisparo, v.dataDisparo) : null;
         const perfil = perfis.find((p) => p.id === v.perfilId);
-        const escolhidos = v.variacoes
-          .map((id) => textos.dados?.find((t) => t.id === id))
-          .filter(Boolean) as Fraseologia[];
+        // Item 10: o campo fica à vista quando o texto o exige; senão, é opcional em "Mais opções".
+        const campoDataLimite = (
+          <Entrada
+            rotulo="Data limite da oferta"
+            type="date"
+            value={v.dataLimite ?? ''}
+            onChange={(e) => mudar({ dataLimite: e.target.value || null })}
+            required={exigidos.dataLimite}
+            erro={campos.dataLimite}
+          />
+        );
+        const campoLink = (
+          <Entrada
+            rotulo={exigidos.link ? 'Link da oferta' : 'Link (se o cliente não tiver um próprio)'}
+            type="url"
+            value={v.link ?? ''}
+            onChange={(e) => mudar({ link: e.target.value || null })}
+            required={exigidos.link}
+            placeholder="https://"
+            erro={campos.link}
+            ajuda={kit?.dominiosPermitidos.length ? `Só nos domínios: ${kit.dominiosPermitidos.join(', ')}` : 'O credor não tem domínio oficial cadastrado: sem link.'}
+          />
+        );
         return (
           <form className="grid gap-6" onSubmit={enviar} noValidate>
             <ol className="crm-passos" aria-label="Passos">
@@ -446,6 +473,12 @@ export function FormularioAcao({
                       ))}
                     </Selecao>
                   </div>
+                  {(exigidos.dataLimite || exigidos.link) && (
+                    <div className="grid gap-3 md:grid-cols-3">
+                      {exigidos.dataLimite && campoDataLimite}
+                      {exigidos.link && campoLink}
+                    </div>
+                  )}
                   <details className="crm-card">
                     <summary>Mais opções</summary>
                     <div className="mt-3 grid gap-3 md:grid-cols-3">
@@ -485,22 +518,8 @@ export function FormularioAcao({
                         <option value="faixa_atraso">Equilibrada por faixa de atraso</option>
                         <option value="nenhum">Sorteio simples</option>
                       </Selecao>
-                      <Entrada
-                        rotulo="Data limite da oferta"
-                        type="date"
-                        value={v.dataLimite ?? ''}
-                        onChange={(e) => mudar({ dataLimite: e.target.value || null })}
-                        erro={campos.dataLimite}
-                      />
-                      <Entrada
-                        rotulo="Link (se o cliente não tiver um próprio)"
-                        type="url"
-                        value={v.link ?? ''}
-                        onChange={(e) => mudar({ link: e.target.value || null })}
-                        placeholder="https://"
-                        erro={campos.link}
-                        ajuda={kit?.dominiosPermitidos.length ? `Só nos domínios: ${kit.dominiosPermitidos.join(', ')}` : 'O credor não tem domínio oficial cadastrado: sem link.'}
-                      />
+                      {!exigidos.dataLimite && campoDataLimite}
+                      {!exigidos.link && campoLink}
                     </div>
                   </details>
                 </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PendenciaAcao } from '@crm/contracts';
-import { destinoDaPendencia, destinosUnicos, emLinguagemSimples, estadosAte, pendenciasDa } from './preparo';
+import { destinoDaPendencia, destinosUnicos, emLinguagemSimples, estadosAte, exigidosPelosTextos, pendenciasDa } from './preparo';
 
 const KIT = '11111111-1111-4111-8111-111111111111';
 const p = (onde: PendenciaAcao['onde'], etapa: PendenciaAcao['etapa'] = 'exportacao'): PendenciaAcao => ({
@@ -53,5 +53,21 @@ describe('passo 4 do assistente (item 27)', () => {
       arquivo: 'barrou',
       ficha: 'espera',
     });
+  });
+});
+
+describe('variáveis do texto viram campos obrigatórios no passo 3 (item 10)', () => {
+  it('{data_limite} e o apelido {data} exigem a data limite', () => {
+    expect(exigidosPelosTextos(['Pague até {data_limite}'])).toEqual({ dataLimite: true, link: false });
+    expect(exigidosPelosTextos(['Pague até {data}'])).toEqual({ dataLimite: true, link: false });
+  });
+
+  it('{link} em qualquer uma das variações exige o link', () => {
+    expect(exigidosPelosTextos(['Oi {primeiro_nome}', 'Acesse {link}'])).toEqual({ dataLimite: false, link: true });
+  });
+
+  it('variável que não vem da ação não exige nada', () => {
+    expect(exigidosPelosTextos(['{primeiro_nome}, chame no {whatsapp}'])).toEqual({ dataLimite: false, link: false });
+    expect(exigidosPelosTextos([])).toEqual({ dataLimite: false, link: false });
   });
 });
