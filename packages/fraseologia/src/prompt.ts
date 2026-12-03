@@ -13,7 +13,8 @@ export interface OfertaPrompt {
 export interface ContextoGeracao {
   credor: string;
   assessoria: string | null;
-  fase: Fase;
+  /** Etapa de vencimentos; null no tipo Ativo. */
+  fase: Fase | null;
   objetivo: Objetivo;
   quantidade: number;
   tomVoz: string | null;
@@ -26,6 +27,8 @@ export interface ContextoGeracao {
   /** Erros do validador na tentativa anterior. */
   feedback?: string[];
 }
+
+const TOM_ATIVO = 'acolhedor, oferecendo caminho para regularizar';
 
 const SISTEMA = `Voce escreve SMS de cobranca para uma assessoria, em portugues do Brasil, em nome do credor.
 
@@ -52,7 +55,9 @@ export function montarPrompt(ctx: ContextoGeracao): { sistema: string; usuario: 
   const linhas = [
     `Gere ${ctx.quantidade} variacoes diferentes de SMS.`,
     `Credor: ${ctx.credor}${ctx.assessoria ? ` | Assessoria: ${ctx.assessoria}` : ''}`,
-    `Fase da regua: ${ROTULO_FASE[ctx.fase]}. Tom: ${TOM_FASE[ctx.fase]}.`,
+    ctx.fase
+      ? `Tipo: cobranca de parcela de acordo. Etapa: ${ROTULO_FASE[ctx.fase]}. Tom: ${TOM_FASE[ctx.fase]}.`
+      : `Tipo: cobranca ativa de divida em atraso. Tom: ${TOM_ATIVO}.`,
     `Objetivo: ${ROTULO_OBJETIVO[ctx.objetivo]}.`,
     ctx.tomVoz ? `Tom de voz do credor: ${ctx.tomVoz}` : null,
     `Variaveis disponiveis: ${ctx.variaveis.map((v) => `{${v}}`).join(', ')}`,

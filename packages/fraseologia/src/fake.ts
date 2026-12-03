@@ -57,11 +57,11 @@ function textos(ctx: ContextoGeracao): { texto: string; intencao: string }[] {
     ],
   };
 
-  const abertura = ABERTURA_FASE[ctx.fase];
+  const abertura = ctx.fase ? ABERTURA_FASE[ctx.fase] : '';
   const comAbertura = (t: string) => abertura + t;
   const base = porObjetivo[ctx.objetivo].map((texto) => ({
     texto: comAbertura(texto),
-    intencao: `modelo fake (${ctx.objetivo}; tom: ${TOM_FASE[ctx.fase]})`,
+    intencao: `modelo fake (${ctx.objetivo}; tom: ${ctx.fase ? TOM_FASE[ctx.fase] : 'ativo'})`,
   }));
   // Uma variação comprida de propósito: mostra o validador barrando por código (ACIMA DO LIMITE).
   const longa = {

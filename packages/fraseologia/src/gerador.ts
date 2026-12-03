@@ -1,4 +1,4 @@
-import { SIGLA_FASE, type Fase } from '@crm/contracts';
+import { SIGLA_FASE, SIGLA_OBJETIVO, type Fase, type ObjetivoAtivo } from '@crm/contracts';
 import { transliterarPtBr } from '@crm/sms-counter';
 import { SaidaLlm, type LlmProvider, type UsoLlm } from './llm';
 import { contemDadoDeLead, garantirSemDadosDeLead, montarPrompt, type ContextoGeracao } from './prompt';
@@ -94,11 +94,18 @@ export async function gerarVariacoes(opcoes: {
  * Cod_Modelo com o prefixo da carteira: S-ATR-04, C-PRE-02, AR-ATR-01. Sem prefixo no Brand Kit, segue o
  * padrão antigo SMS-ATR-1 (os códigos antigos continuam válidos). `indice` = 1 para o primeiro livre…
  */
-export function sugerirCodigo(prefixo: string | null, fase: Fase, existentes: readonly string[], indice = 1): string {
+export function sugerirCodigo(
+  prefixo: string | null,
+  chave: Fase | ObjetivoAtivo,
+  existentes: readonly string[],
+  indice = 1,
+): string {
+  // Vencimentos usa a sigla da etapa (S-ATR-01); Ativo, a do objetivo (S-QUI-01).
+  const sigla = chave in SIGLA_FASE ? SIGLA_FASE[chave as Fase] : SIGLA_OBJETIVO[chave as ObjetivoAtivo];
   const usados = new Set(existentes.map((c) => c.toUpperCase()));
   let livres = 0;
   for (let n = 1; ; n++) {
-    const codigo = prefixo ? `${prefixo.toUpperCase()}-${SIGLA_FASE[fase]}-${String(n).padStart(2, '0')}` : `SMS-${SIGLA_FASE[fase]}-${n}`;
+    const codigo = prefixo ? `${prefixo.toUpperCase()}-${sigla}-${String(n).padStart(2, '0')}` : `SMS-${sigla}-${n}`;
     if (usados.has(codigo)) continue;
     if (++livres === indice) return codigo;
   }

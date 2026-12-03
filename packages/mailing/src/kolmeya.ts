@@ -4,11 +4,9 @@ import {
   FAIXA_SCORE,
   faixaDoDia,
   janelaEfetiva,
-  ROTULO_FASE,
   ROTULO_MODO_LOTE,
   ROTULO_PRODUTO_KOLMEYA,
   type FaixaJanela,
-  type Fase,
   type FichaDisparo,
   type ModoLote,
   type ProdutoKolmeya,
@@ -76,7 +74,8 @@ export const LAYOUTS_KOLMEYA: Readonly<Record<number, string>> = Object.freeze({
 });
 
 export interface EntradaFicha {
-  acao: { codigo: string; nome: string; fase: Fase; credor: string };
+  /** `fase` = tipo da ação já descrito ("Vencimentos · Preventivo"). */
+  acao: { codigo: string; nome: string; fase: string; credor: string };
   layoutKolmeya: number;
   centro: {
     centroId: number;
@@ -123,7 +122,7 @@ export function montarFicha(e: EntradaFicha): FichaDisparo {
   });
 
   return {
-    acao: { ...e.acao, fase: ROTULO_FASE[e.acao.fase] },
+    acao: { ...e.acao },
     produto: { valor: produto, rotulo: ROTULO_PRODUTO_KOLMEYA[produto] },
     centroCusto: e.centro ? { id: e.centro.centroId, nome: e.centro.nome } : null,
     faixaScore: ehScore(produto)
@@ -166,7 +165,7 @@ const dataBr = (iso: string | null) => (iso ? iso.split('-').reverse().join('/')
 export function fichaMarkdown(f: FichaDisparo): string {
   const l: string[] = [];
   l.push(`# Ficha de disparo · ${f.acao.codigo}`, '');
-  l.push(`Ação: ${f.acao.nome} · Credor: ${f.acao.credor} · Fase: ${f.acao.fase}`, '');
+  l.push(`Ação: ${f.acao.nome} · Credor: ${f.acao.credor} · Tipo: ${f.acao.fase}`, '');
   if (f.avisos.length) {
     l.push('## Atenção', '');
     for (const a of f.avisos) l.push(`- ${a}`);

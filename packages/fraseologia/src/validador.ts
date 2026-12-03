@@ -31,7 +31,8 @@ export interface OfertaVigente {
 }
 
 export interface ContextoValidacao {
-  fase: Fase;
+  /** Etapa de vencimentos; null no tipo Ativo. */
+  fase: Fase | null;
   /** Objetivo do texto. Quando informado, o validador avisa se não combina com a fase. */
   objetivo?: Objetivo | null;
   /** Nomes que identificam o remetente: credor e/ou assessoria (doc 04 §4). */
@@ -172,7 +173,7 @@ export function validarFraseologia(texto: string, ctx: ContextoValidacao): Resul
     alertar('SEM_OPT_OUT', 'Inclua a instrução de descadastro (ex.: "SAIR p/ cancelar").');
   }
 
-  if (ctx.objetivo && !objetivoCombinaComFase(ctx.objetivo, ctx.fase)) {
+  if (ctx.fase && ctx.objetivo && !objetivoCombinaComFase(ctx.objetivo, ctx.fase)) {
     alertar(
       'OBJETIVO_FORA_DA_FASE',
       `"${ROTULO_OBJETIVO[ctx.objetivo]}" não combina com a fase ${ROTULO_FASE[ctx.fase]}. Confira a fase ou o objetivo.`,
