@@ -8,7 +8,7 @@ import { Erro } from '@/app/_ui/estados';
 import { usePode } from '@/app/_ui/sessao';
 import { baixarArquivo, bytes, type DetalheExportacao } from '@/lib/acoes';
 import { data } from '@/lib/marcas';
-import { dataHora, moeda, numero } from '@/lib/rotulos';
+import { dataHora, moeda, numero, precoUnitario } from '@/lib/rotulos';
 
 const simNao = (v: boolean) => (v ? 'SIM' : 'NÃO');
 
@@ -207,7 +207,7 @@ export function FichaConteudo({ d }: { d: DetalheExportacao }) {
         Custo estimado
       </h2>
       <p>
-        {numero(f.linhas)} SMS × {moeda(f.precoSms)} = <strong>{moeda(f.custoEstimado)}</strong>
+        {numero(f.linhas)} SMS × {precoUnitario(f.precoSms)} = <strong>{moeda(f.custoEstimado)}</strong>
       </p>
     </section>
 

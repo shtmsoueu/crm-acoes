@@ -157,6 +157,8 @@ export function montarFicha(e: EntradaFicha): FichaDisparo {
 
 const moeda = (v: number) =>
   `R$ ${v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+/** 3 casas; a 4ª só quando o preço cadastrado a usa. */
+const precoUnitario = (v: number) => v.toFixed(4).replace(/0$/, '').replace('.', ',');
 const simNao = (v: boolean) => (v ? '**SIM**' : '**NÃO**');
 const dataBr = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : 'a definir');
 
@@ -187,7 +189,7 @@ export function fichaMarkdown(f: FichaDisparo): string {
   l.push('## Arquivos', '', '| Arquivo | Variação | Cod_Modelo | Linhas |', '|---|---|---|---|');
   for (const a of f.arquivos) l.push(`| ${a.nome} | ${a.variacao} | ${a.codModelo} | ${a.linhas.toLocaleString('pt-BR')} |`);
   l.push('');
-  l.push(`Total: **${f.linhas.toLocaleString('pt-BR')} linhas** · custo estimado **${moeda(f.custoEstimado)}** (R$ ${f.precoSms.toFixed(3).replace('.', ',')} por SMS; o Kolmeya ainda remove duplicados, histórico e Score)`);
+  l.push(`Total: **${f.linhas.toLocaleString('pt-BR')} linhas** · custo estimado **${moeda(f.custoEstimado)}** (R$ ${precoUnitario(f.precoSms)} por SMS; o Kolmeya ainda remove duplicados, histórico e Score)`);
   l.push('');
   l.push('## Textos (pior caso)', '');
   for (const t of f.textos) {

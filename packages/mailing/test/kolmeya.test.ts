@@ -167,6 +167,11 @@ describe('ficha de disparo (item 26)', () => {
     expect(f.textos[0]!.mensagemPlataforma).toBe('Serasa: @_PRIMEIRO_NOME, regularize em {link}. SAIR p/ cancelar');
   });
 
+  it('em .md, o preço unitário tem 3 casas e não perde a 4ª (item 11)', () => {
+    expect(fichaMarkdown(montarFicha(ENTRADA))).toContain('(R$ 0,047 por SMS');
+    expect(fichaMarkdown(montarFicha({ ...ENTRADA, precoSms: 0.0475 }))).toContain('(R$ 0,0475 por SMS');
+  });
+
   it('em .md, legível para o operador', () => {
     const md = fichaMarkdown(montarFicha(ENTRADA));
     expect(md).toContain('# Ficha de disparo · A0142');
