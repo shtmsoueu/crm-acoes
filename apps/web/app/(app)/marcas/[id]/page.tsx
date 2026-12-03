@@ -652,7 +652,7 @@ function JanelaDisparo({ janela, pode, aoMudar }: { janela: FaixaJanela[]; pode:
   return (
     <fieldset disabled={!pode} className="grid gap-2">
       <legend className="crm-rotulo">Janela de disparo</legend>
-      <p className="crm-nota">Horário permitido para enviar. Vai no manifesto e pode virar coluna do mailing. Atual: {descreverJanela(janela)}.</p>
+      <p className="crm-nota">Horário permitido para enviar. Fica registrado em cada arquivo e pode virar coluna do mailing. Atual: {descreverJanela(janela)}.</p>
       {janela.length === 0 && (
         <Vazio
           compacto

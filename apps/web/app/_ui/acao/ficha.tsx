@@ -42,7 +42,7 @@ export function BotaoBaixar({ caminho, children }: { caminho: string; children: 
   );
 }
 
-/** Arquivos de uma exportação, com a conferência da contagem e o relatório de exceções. */
+/** Arquivos de uma exportação, com a conferência da contagem e o relatório de barrados. */
 export function ArquivosExportacao({ d }: { d: DetalheExportacao }) {
   const podeExportar = usePode('exportar');
   return (
@@ -50,7 +50,7 @@ export function ArquivosExportacao({ d }: { d: DetalheExportacao }) {
       <strong>
         {d.manifesto.contagens.conferencia ? 'Contagem conferida' : 'A contagem NÃO confere'}:{' '}
         {numero(d.manifesto.contagens.entradas)} contatos = {numero(d.manifesto.contagens.linhas)} linhas +{' '}
-        {numero(d.manifesto.contagens.excecoes)} exceções
+        {numero(d.manifesto.contagens.excecoes)} barrados
       </strong>
       <ul className="grid gap-2">
         {d.arquivos.map((a, i) => (
@@ -71,14 +71,14 @@ export function ArquivosExportacao({ d }: { d: DetalheExportacao }) {
             <BotaoBaixar caminho={`/exportacoes/${d.id}/arquivos/excecoes/link`}>Baixar</BotaoBaixar>
           )}
           <span className="crm-texto-quebra">{d.excecoes.nome}</span>
-          <span className="crm-nota">{numero(d.excecoes.linhas)} exceções (telefone e CPF mascarados)</span>
+          <span className="crm-nota">{numero(d.excecoes.linhas)} barrados (telefone e CPF mascarados)</span>
         </li>
       </ul>
       {!d.disponivel && (
-        <p className="crm-nota">Os arquivos já foram removidos. Fica só o manifesto; gere uma nova exportação.</p>
+        <p className="crm-nota">Os arquivos já foram removidos pelo prazo. Gere o arquivo de novo.</p>
       )}
       <details>
-        <summary className="crm-link">Detalhes técnicos (manifesto e SHA-256)</summary>
+        <summary className="crm-link">Detalhes</summary>
         <ul className="grid gap-1">
           {[...d.arquivos, d.excecoes].map((a) => (
             <li key={a.sha256} className="crm-nota crm-texto-quebra">

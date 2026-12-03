@@ -23,7 +23,7 @@ export default function Segmentos() {
   const carga = useCarga(() => api<ItemSegmento[]>('/segmentos'), []);
   return (
     <>
-      <Cabecalho sobrelinha="Público" titulo="Segmentos" destaque="de leads">
+      <Cabecalho sobrelinha="Público" titulo="Segmentos" destaque="de clientes">
         {podeCriar && (
           <Link href="/segmentos/novo" className="crm-btn">
             Novo segmento
@@ -63,7 +63,7 @@ export default function Segmentos() {
                     <th scope="col">Segmento</th>
                     <th scope="col">Fonte</th>
                     <th scope="col">Versão</th>
-                    <th scope="col">Snapshots</th>
+                    <th scope="col">Retratos</th>
                     <th scope="col">Atualizado</th>
                   </tr>
                 </thead>

@@ -9,6 +9,15 @@ import type {
   StatusFraseologia,
   StatusMarca,
   FaixaJanela,
+  TipoAcao,
+} from '@crm/contracts';
+import {
+  ROTULO_ETAPA_VENCIMENTO,
+  ROTULO_FASE,
+  ROTULO_OBJETIVO,
+  ROTULO_OBJETIVO_ATIVO,
+  type EtapaVencimento,
+  type ObjetivoAtivo,
 } from '@crm/contracts';
 import type { CSSProperties } from 'react';
 
@@ -122,9 +131,10 @@ export interface Fraseologia {
   codigo: string;
   brandKitId: string;
   brandKitNome: string;
-  fase: Fase;
+  tipo: TipoAcao;
+  /** Etapa de vencimentos; textos Ativo antigos guardam a fase da época. */
+  fase: Fase | null;
   objetivo: Objetivo;
-  segmentoId: string | null;
   texto: string;
   origem: OrigemFraseologia;
   status: StatusFraseologia;
@@ -160,6 +170,12 @@ export const corCredor = (k: Pick<KitResumo, 'tipo' | 'cores'>): CSSProperties |
 };
 
 export const classeFase = (f: Fase) => `crm-selo crm-selo--fase-${f.replace('_', '-')}`;
+
+/** Selo e rótulo do que o texto é: "Vencimentos · Preventivo" ou "Ativo · Quitação". */
+export const tipoDoTexto = (f: Pick<Fraseologia, 'tipo' | 'fase' | 'objetivo'>) =>
+  f.tipo === 'vencimentos' && f.fase
+    ? { classe: classeFase(f.fase), rotulo: `Vencimentos · ${ROTULO_ETAPA_VENCIMENTO[f.fase as EtapaVencimento] ?? ROTULO_FASE[f.fase]}` }
+    : { classe: 'crm-selo', rotulo: `Ativo · ${ROTULO_OBJETIVO_ATIVO[f.objetivo as ObjetivoAtivo] ?? ROTULO_OBJETIVO[f.objetivo]}` };
 
 export function classeValidacao(v: Pick<Validacao, 'status' | 'alertas'>) {
   if (v.status !== 'OK') return 'crm-selo crm-selo--barrado';

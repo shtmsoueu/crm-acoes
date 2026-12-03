@@ -53,7 +53,7 @@ export function Funil({ funil }: { funil: TFunil }) {
 
 /** Amostra de até 20 leads. Tudo já vem mascarado da API (CPF ***.456.789-**, telefone e e-mail parciais). */
 export function Amostra({ leads }: { leads: LeadMascarado[] }) {
-  if (!leads.length) return <p className="crm-nota">Nenhum lead passou pelo funil.</p>;
+  if (!leads.length) return <p className="crm-nota">Nenhum cliente passou pelo funil.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="crm-tabela">

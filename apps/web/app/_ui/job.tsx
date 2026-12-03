@@ -10,7 +10,7 @@ const ROTULO_STATUS = {
   falhou: 'Falhou',
 } as const;
 
-/** Progresso de um job do worker: barra acessível, etapa em português e erro claro. */
+/** Progresso de um processamento: barra acessível, etapa em português e erro claro. */
 export function ProgressoJob({ job, titulo }: { job: JobPublico; titulo?: string }) {
   const Icone =
     job.status === 'concluido'
@@ -55,9 +55,14 @@ export function ProgressoJob({ job, titulo }: { job: JobPublico; titulo?: string
       <span className="crm-nota">
         {job.status === 'falhou'
           ? job.erro
-          : `${job.progresso}% · ${job.etapa ?? (job.status === 'pendente' ? 'Aguardando o worker' : '')}`}
+          : `${job.progresso}% · ${job.etapa ?? (job.status === 'pendente' ? 'Na fila' : '')}`}
         {job.concluidoEm && ` · ${dataHora(job.concluidoEm)}`}
       </span>
+      {job.workerParado && (
+        <div className="crm-alerta crm-alerta--barrado" role="alert">
+          <strong>Processamento parado — avise o administrador</strong>
+        </div>
+      )}
     </div>
   );
 }

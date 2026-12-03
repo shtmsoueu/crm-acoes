@@ -1,6 +1,6 @@
 'use client';
 // Resumo da qualidade do lote (% OK, barrados por motivo, maior mensagem, A/B, rodízio, amostra).
-// Usado na tela da ação e no passo 4 do assistente (item 27).
+// Usado na tela da ação.
 import { ROTULO_MOTIVO_EXCECAO, type MotivoExcecao } from '@crm/contracts';
 import type { QualidadeLote } from '@/lib/acoes';
 import { numero } from '@/lib/rotulos';
@@ -38,7 +38,7 @@ export function Qualidade({ q }: { q: QualidadeLote }) {
         <div className="crm-card">
           <span className="crm-rotulo">Barrados</span>
           <strong className="crm-h2">{numero(q.excecoes)}</strong>
-          <span className="crm-nota">vão para o relatório de exceções</span>
+          <span className="crm-nota">vão para o relatório de barrados</span>
         </div>
         <div className="crm-card">
           <span className="crm-rotulo">Maior mensagem</span>
@@ -49,13 +49,12 @@ export function Qualidade({ q }: { q: QualidadeLote }) {
           <span className="crm-rotulo">Telefones repetidos</span>
           <strong className="crm-h2">{numero(q.telefonesRepetidos)}</strong>
           <span className="crm-nota">
-            {numero(q.leads)} leads · {numero(q.entradas)} contatos
+            {numero(q.leads)} clientes · {numero(q.entradas)} contatos
           </span>
         </div>
       </div>
       <p className="crm-nota">
-        Conferência: {numero(q.entradas)} contatos = {numero(q.linhas)} linhas + {numero(q.excecoes)}{' '}
-        exceções. Janela do credor: {q.janela}.
+        Conferência: {numero(q.entradas)} contatos = {numero(q.linhas)} linhas + {numero(q.excecoes)} barrados. Janela do credor: {q.janela}.
       </p>
       {motivos.length > 0 && (
         <div className="overflow-x-auto">

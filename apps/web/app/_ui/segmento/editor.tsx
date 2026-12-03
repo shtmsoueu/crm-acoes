@@ -197,7 +197,7 @@ export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValid
 
       <section className="grid gap-3" aria-labelledby="sec-mapa">
         <h3 id="sec-mapa" className="crm-h3">
-          {ehBanco ? '2.' : '1.'} Mapeamento para o lead
+          {ehBanco ? '2.' : '1.'} Mapeamento dos campos do cliente
         </h3>
         {colunas.length === 0 ? (
           <p className="crm-nota">{ehBanco ? 'Valide o SQL para listar as colunas.' : 'O arquivo não tem colunas.'}</p>
@@ -273,7 +273,7 @@ export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValid
               </fieldset>
             </div>
             <fieldset className="crm-miolo">
-              <legend className="crm-rotulo">Flags (opt-out, acordo ativo, óbito e judicial tiram o lead)</legend>
+              <legend className="crm-rotulo">Flags (opt-out, acordo ativo, óbito e judicial tiram o cliente)</legend>
               <div className="grid gap-3 md:grid-cols-3">
                 {FlagLead.options.map((flag) => (
                   <label key={flag} className="crm-campo">

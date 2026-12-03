@@ -134,7 +134,7 @@ export default function BancosOrigem() {
     <>
       <Cabecalho sobrelinha="Configurações" titulo="Bancos de" destaque="origem" />
       <Aviso>
-        O campo <b>banco_origem</b> do lead traz o código da carteira. Aqui você diz qual nome pode aparecer na mensagem. <b>GERAL</b> e <b>DESENROLA</b> nunca exibem nome.
+        O campo <b>banco_origem</b> do cliente traz o código da carteira. Aqui você diz qual nome pode aparecer na mensagem. <b>GERAL</b> e <b>DESENROLA</b> nunca exibem nome.
       </Aviso>
       <section className="crm-secao" aria-label="Mapeamento">
         <Estados carga={carga}>{(lista) => <Editor inicial={lista} podeEditar={podeEditar} aoSalvar={() => void carga.recarregar()} />}</Estados>

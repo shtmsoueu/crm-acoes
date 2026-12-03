@@ -1,7 +1,7 @@
 'use client';
-// Doc 04 §6: biblioteca de textos, filtrável por credor, objetivo, fase e status (última versão de cada código).
+// Doc 04 §6: biblioteca de textos, filtrável por credor, tipo de ação e status (última versão de cada código).
 import { MessageSquareText } from 'lucide-react';
-import { Fase, Objetivo, ROTULO_FASE, ROTULO_OBJETIVO, ROTULO_STATUS_FRASEOLOGIA, StatusFraseologia } from '@crm/contracts';
+import { ROTULO_STATUS_FRASEOLOGIA, ROTULO_TIPO_ACAO, StatusFraseologia, TipoAcao } from '@crm/contracts';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
@@ -9,11 +9,11 @@ import { Entrada, Selecao } from '@/app/_ui/campos';
 import { Estados, useCarga, Vazio } from '@/app/_ui/estados';
 import { usePode } from '@/app/_ui/sessao';
 import { api } from '@/lib/api';
-import { classeFase, classeStatusFraseologia, classeValidacao, rotuloValidacao, type Fraseologia, type KitResumo } from '@/lib/marcas';
+import { classeStatusFraseologia, classeValidacao, rotuloValidacao, tipoDoTexto, type Fraseologia, type KitResumo } from '@/lib/marcas';
 
 export default function PaginaBiblioteca() {
   const podeCriar = usePode('criar_acao');
-  const [f, setF] = useState({ brandKitId: '', objetivo: '', fase: '', status: '', busca: '' });
+  const [f, setF] = useState({ brandKitId: '', tipo: '', status: '', busca: '' });
   const kits = useCarga(() => api<KitResumo[]>('/marcas'), []);
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v.trim())).toString();
   const carga = useCarga(() => api<Fraseologia[]>(`/fraseologias${qs ? `?${qs}` : ''}`), [qs]);
@@ -39,19 +39,11 @@ export default function PaginaBiblioteca() {
             </option>
           ))}
         </Selecao>
-        <Selecao rotulo="Objetivo" value={f.objetivo} onChange={(e) => setF({ ...f, objetivo: e.target.value })}>
+        <Selecao rotulo="Tipo de ação" value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>
           <option value="">Todos</option>
-          {Objetivo.options.map((o) => (
-            <option key={o} value={o}>
-              {ROTULO_OBJETIVO[o]}
-            </option>
-          ))}
-        </Selecao>
-        <Selecao rotulo="Fase" value={f.fase} onChange={(e) => setF({ ...f, fase: e.target.value })}>
-          <option value="">Todas</option>
-          {Fase.options.map((o) => (
-            <option key={o} value={o}>
-              {ROTULO_FASE[o]}
+          {TipoAcao.options.map((t) => (
+            <option key={t} value={t}>
+              {ROTULO_TIPO_ACAO[t]}
             </option>
           ))}
         </Selecao>
@@ -97,7 +89,7 @@ export default function PaginaBiblioteca() {
               <tr>
                 <th scope="col">Código</th>
                 <th scope="col">Texto</th>
-                <th scope="col">Credor e fase</th>
+                <th scope="col">Credor e tipo</th>
                 <th scope="col">Situação</th>
               </tr>
             </thead>
@@ -112,12 +104,11 @@ export default function PaginaBiblioteca() {
                   </td>
                   <td className="crm-texto-quebra">
                     {x.texto}
-                    <div className="crm-nota">{ROTULO_OBJETIVO[x.objetivo]}</div>
                   </td>
                   <td className="crm-texto-quebra">
                     {x.brandKitNome}
                     <div>
-                      <span className={classeFase(x.fase)}>{ROTULO_FASE[x.fase]}</span>
+                      <span className={tipoDoTexto(x).classe}>{tipoDoTexto(x).rotulo}</span>
                     </div>
                   </td>
                   <td>

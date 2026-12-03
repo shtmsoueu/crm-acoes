@@ -1,5 +1,7 @@
 import type {
-  Fase,
+  DegrauRegua,
+  ObjetivoAtivo,
+  TipoAcao,
   FaixaJanela,
   JobPublico,
   PerfilExportacao,
@@ -19,9 +21,11 @@ export interface ItemAcao {
   id: string;
   codigo: string;
   nome: string;
-  fase: Fase;
+  tipo: TipoAcao;
+  tipoDescrito: string;
   canal: 'sms';
   status: StatusAcao;
+  regrasAntigas: boolean;
   atualizadoEm: string;
   brandKitId: string;
   credor: string;
@@ -34,6 +38,7 @@ export interface ItemAcao {
 
 export interface VariacaoAcao {
   rotulo: string;
+  grupo: string | null;
   fraseologiaId: string;
   codigo: string;
   versao: number;
@@ -60,6 +65,7 @@ export interface ExportacaoResumo {
   excecoes: number;
   arquivos: number;
   temFicha: boolean;
+  regrasAntigas: boolean;
   expiraEm: string;
   criadoEm: string;
   criadoPor: string | null;
@@ -86,7 +92,13 @@ export interface DetalheAcao {
   id: string;
   codigo: string;
   nome: string;
-  fase: Fase;
+  tipo: TipoAcao;
+  objetivo: ObjetivoAtivo | null;
+  tipoDescrito: string;
+  /** Etapas ou faixas em vigor (as da ação, ou o padrão do tipo). */
+  regua: DegrauRegua[];
+  disparadaEm: string | null;
+  quemSubiu: string | null;
   canal: 'sms';
   brandKitId: string;
   segmentoId: string;
@@ -151,6 +163,7 @@ export interface DetalheExportacao {
   acaoId: string;
   status: 'pronta' | 'expirada';
   disponivel: boolean;
+  regrasAntigas: boolean;
   expiraEm: string;
   criadoEm: string;
   manifesto: Record<string, unknown> & {
@@ -159,6 +172,18 @@ export interface DetalheExportacao {
   arquivos: ArquivoPublico[];
   excecoes: ArquivoPublico;
   ficha: { dados: FichaDisparo; arquivo: ArquivoPublico } | null;
+}
+
+/** Linha do histórico em Operação › Retornos. */
+export interface ItemRetorno {
+  id: string;
+  acaoId: string;
+  acaoCodigo: string;
+  acaoNome: string;
+  nomeArquivo: string;
+  resumo: ResumoRetorno | null;
+  criadoEm: string;
+  blacklist: { nome: string; linhas: number; disponivel: boolean } | null;
 }
 
 /** Item 29: painel por variação. */

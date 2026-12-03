@@ -61,7 +61,7 @@ function Resumo({ total, funil, truncado, limite }: { total: number; funil: TFun
     <>
       <div className="crm-grade-indicadores">
         <div className="crm-card crm-kpi--forte">
-          <span className="crm-rotulo">Leads prontos</span>
+          <span className="crm-rotulo">Clientes prontos</span>
           <span className="crm-numero">{numero(total)}</span>
         </div>
         <div className="crm-card">
@@ -79,7 +79,7 @@ function Resumo({ total, funil, truncado, limite }: { total: number; funil: TFun
       </div>
       {truncado && (
         <Aviso titulo="Resultado cortado no limite do plano">
-          A consulta parou em {numero(limite ?? funil.entrada)} linhas. Refine o SQL ou os filtros para não perder leads.
+          A consulta parou em {numero(limite ?? funil.entrada)} linhas. Refine o SQL ou os filtros para não perder clientes.
         </Aviso>
       )}
     </>
@@ -187,7 +187,7 @@ function Snapshots({ segId, versaoCarga }: { segId: string; versaoCarga: number 
   return (
     <section className="crm-secao" aria-labelledby="snapshots">
       <h2 id="snapshots" className="crm-h2">
-        Snapshots
+        Retratos do público
       </h2>
       <Estados
         carga={carga}
@@ -208,7 +208,7 @@ function Snapshots({ segId, versaoCarga }: { segId: string; versaoCarga: number 
                 <tr>
                   <th scope="col">Quando</th>
                   <th scope="col">Versão</th>
-                  <th scope="col">Leads</th>
+                  <th scope="col">Clientes</th>
                   <th scope="col">Parâmetros</th>
                   <th scope="col">Por</th>
                   <th scope="col">

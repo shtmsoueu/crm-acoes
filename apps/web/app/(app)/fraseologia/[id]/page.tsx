@@ -1,6 +1,6 @@
 'use client';
 // Doc 04 §8: revisão e aprovação. Barrado pelo validador não aprova; alerta só aprova com justificativa.
-import { ROTULO_FASE, ROTULO_OBJETIVO, ROTULO_STATUS_FRASEOLOGIA } from '@crm/contracts';
+import { ROTULO_STATUS_FRASEOLOGIA } from '@crm/contracts';
 import { transliterarPtBr } from '@crm/sms-counter';
 import Link from 'next/link';
 import { use, useState } from 'react';
@@ -11,7 +11,7 @@ import { Erro, Estados, Sucesso, useCarga } from '@/app/_ui/estados';
 import { usePode } from '@/app/_ui/sessao';
 import { api } from '@/lib/api';
 import { dataHora } from '@/lib/rotulos';
-import { classeFase, classeStatusFraseologia, classeValidacao, rotuloValidacao, type Fraseologia } from '@/lib/marcas';
+import { classeStatusFraseologia, classeValidacao, rotuloValidacao, tipoDoTexto, type Fraseologia } from '@/lib/marcas';
 
 type Detalhe = Fraseologia & { versoes: Fraseologia[]; valoresPiorCaso: Record<string, string> | null };
 
@@ -118,8 +118,7 @@ export default function PaginaFraseologia({ params }: { params: Promise<{ id: st
               <Link href="/fraseologia" className="crm-link">
                 ← Biblioteca
               </Link>
-              <span className={classeFase(f.fase)}>{ROTULO_FASE[f.fase]}</span>
-              <span>{ROTULO_OBJETIVO[f.objetivo]}</span>
+              <span className={tipoDoTexto(f).classe}>{tipoDoTexto(f).rotulo}</span>
               <span className={classeStatusFraseologia(f.status)}>{ROTULO_STATUS_FRASEOLOGIA[f.status]}</span>
               <span className={classeValidacao(f.validacao)}>{rotuloValidacao(f.validacao)}</span>
             </p>

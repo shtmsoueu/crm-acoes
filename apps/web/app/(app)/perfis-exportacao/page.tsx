@@ -190,7 +190,7 @@ function Formulario({
         onChange={(e) => mudar({ cabecalho: e.target.checked })}
       />
       <Caixa
-        rotulo="Mensagem com o delimitador ou aspas vira exceção (para plataformas que não leem aspas)"
+        rotulo="Mensagem com o delimitador ou aspas barra o contato (para plataformas que não leem aspas)"
         checked={v.semAspas}
         onChange={(e) => mudar({ semAspas: e.target.checked })}
       />

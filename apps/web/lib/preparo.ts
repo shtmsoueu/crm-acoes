@@ -1,16 +1,5 @@
-// Passo 4 do assistente (item 27): retrato do público → qualidade → arquivo → ficha, sem sair do assistente.
-// Funções puras (testadas em preparo.test.ts); a tela fica em app/_ui/acao/preparo.tsx.
-import type { PendenciaAcao } from '@crm/contracts';
-
-export type EtapaPreparo = 'retrato' | 'qualidade' | 'arquivo' | 'ficha';
-export type EstadoEtapa = 'espera' | 'rodando' | 'ok' | 'barrou';
-
-export const ETAPAS_PREPARO: readonly { id: EtapaPreparo; titulo: string; explicacao: string }[] = [
-  { id: 'retrato', titulo: 'Retrato do público', explicacao: 'Guarda a lista de clientes como está agora.' },
-  { id: 'qualidade', titulo: 'Conferência', explicacao: 'Confere telefones, textos e quem não pode receber.' },
-  { id: 'arquivo', titulo: 'Arquivo', explicacao: 'Monta o arquivo do Kolmeya, um por texto.' },
-  { id: 'ficha', titulo: 'Ficha de disparo', explicacao: 'O passo a passo para subir no Kolmeya.' },
-];
+// O que barra uma ação e para onde mandar o operador resolver. Funções puras (testadas em preparo.test.ts).
+import { linkNoDominioOficial, type PendenciaAcao } from '@crm/contracts';
 
 /** Passos do assistente que o operador pode corrigir sem sair dele. */
 export type PassoAssistente = 0 | 1 | 2;
@@ -51,26 +40,6 @@ export function emLinguagemSimples(mensagem: string): string {
     .replace(/\{(\w+)\}/g, (_, m: string) => MARCADORES[m] ?? m.replace(/_/g, ' '));
 }
 
-/** O que barra uma etapa: a conferência só olha o que é dela; o arquivo olha tudo. */
-export function pendenciasDa(pendencias: readonly PendenciaAcao[], etapa: 'qualidade' | 'arquivo'): PendenciaAcao[] {
-  return etapa === 'qualidade' ? pendencias.filter((p) => p.etapa === 'qualidade') : [...pendencias];
-}
-
-/** Estado inicial das etapas e o que fica quando uma barra: as anteriores ok, a dela barrada, as seguintes em espera. */
-export function estadosAte(etapa: EtapaPreparo, estado: EstadoEtapa): Record<EtapaPreparo, EstadoEtapa> {
-  const i = ETAPAS_PREPARO.findIndex((e) => e.id === etapa);
-  return Object.fromEntries(
-    ETAPAS_PREPARO.map((e, j) => [e.id, j < i ? 'ok' : j === i ? estado : 'espera']),
-  ) as Record<EtapaPreparo, EstadoEtapa>;
-}
-
-export const ESPERA: Record<EtapaPreparo, EstadoEtapa> = Object.freeze({
-  retrato: 'espera',
-  qualidade: 'espera',
-  arquivo: 'espera',
-  ficha: 'espera',
-});
-
 /** Passos de correção distintos, na ordem do assistente, para os botões de "voltar". */
 export function destinosUnicos(pendencias: readonly PendenciaAcao[], kitId: string): Destino[] {
   const vistos = new Map<string, Destino>();
@@ -88,4 +57,12 @@ const ordem = (d: Destino) => (d.tipo === 'passo' ? d.passo : 10);
 export function exigidosPelosTextos(textos: readonly string[]): { dataLimite: boolean; link: boolean } {
   const usa = (v: string) => textos.some((t) => t.includes(`{${v}}`));
   return { dataLimite: usa('data_limite') || usa('data'), link: usa('link') };
+}
+
+/** Link fora do domínio oficial: mensagem que diz o que fazer. `null` = sem problema. */
+export function problemaDoLink(link: string | null, credor: string, dominios: readonly string[]): string | null {
+  if (!link || linkNoDominioOficial(link, dominios)) return null;
+  return dominios.length
+    ? `Este link não é de um domínio oficial de ${credor}. Use um endereço de: ${dominios.join(', ')}.`
+    : `${credor} não tem domínio oficial cadastrado: cadastre na marca antes de usar um link.`;
 }
