@@ -96,6 +96,9 @@ if (modo.modo === 'memoria') {
   };
 }
 
+// Sinal de vida a cada 5 s: sem ele por 30 s, a tela mostra "Processamento parado".
+if (jobs) paradas.push(repetir('sinal de vida', 5_000, () => jobs!.executor.sinal()));
+
 // Manutenção: jobs abandonados e arquivos de mailing vencidos (doc 05 §4).
 if (jobs) {
   paradas.push(
