@@ -31,6 +31,11 @@ const Esquema = z.object({
   COOKIE_CAMINHO_RENOVAR: z.string().default('/api/v1/auth'),
   STORAGE_DIR: z.string().default(resolve(RAIZ, '.data/arquivos')),
   CONEXOES_PERMITIR_REDE_PRIVADA: booleano,
+  /**
+   * Conexão direta com o banco do cliente (PostgreSQL/SQL Server) e SQL avançado. CONGELADO no plano SMS
+   * (docs/14): desligado por padrão; o público chega por arquivo. O código fica para a etapa do SIC.
+   */
+  CONEXOES_DIRETAS: booleano,
   SENHA_VAZADA_HIBP: booleano,
   LIMITE_LINHAS_PADRAO: z.coerce.number().int().positive().default(100_000),
   EMAIL_CAIXA_DIR: z.string().default(resolve(RAIZ, '.data/caixa-saida')),

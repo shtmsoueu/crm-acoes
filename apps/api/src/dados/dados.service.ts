@@ -130,7 +130,18 @@ export class DadosService {
     return rows[0];
   }
 
+  /** Plano SMS (docs/14): conexão direta e SQL avançado ficam congelados até a etapa do SIC. */
+  exigirConexoesDiretas(): void {
+    if (!this.config.CONEXOES_DIRETAS)
+      throw new ErroApi(
+        HttpStatus.FORBIDDEN,
+        'conexao_direta_desligada',
+        'A conexão direta com banco de dados está desligada nesta versão. Envie o público como arquivo (CSV ou XLSX).',
+      );
+  }
+
   private conector(tenantId: string, cx: LinhaConexao): DataSourceConnector {
+    if (cx.tipo !== 'arquivo') this.exigirConexoesDiretas();
     const opcoes = { permitirRedePrivada: this.config.CONEXOES_PERMITIR_REDE_PRIVADA };
     if (cx.tipo === 'arquivo') {
       return new ConectorArquivo(async () => ({
@@ -145,6 +156,7 @@ export class DadosService {
   }
 
   async criarConexao(s: SessaoAtual, dados: ConexaoBdEntrada, ip: string | null): Promise<ConexaoPublica> {
+    this.exigirConexoesDiretas();
     return this.banco.comTenant(s.tenantId, async (c) => {
       const { nome, tipo, ...cred } = dados;
       const { rows } = await c.query<LinhaConexao>(
@@ -180,6 +192,7 @@ export class DadosService {
     dados: Omit<ConexaoBdEntrada, 'senha'> & { senha?: string },
     ip: string | null,
   ): Promise<ConexaoPublica> {
+    this.exigirConexoesDiretas();
     return this.banco.comTenant(s.tenantId, async (c) => {
       const atual = await this.carregarConexao(c, id);
       if (atual.tipo === 'arquivo')
@@ -329,6 +342,7 @@ export class DadosService {
       if (d.sql) erros.push({ campo: 'definicao.sql', mensagem: 'Conexões de arquivo não usam SQL.' });
       colunas = cx.colunas ?? [];
     } else {
+      this.exigirConexoesDiretas();
       if (!d.sql)
         throw new ErroApi(HttpStatus.BAD_REQUEST, 'sql_obrigatorio', 'Escreva a consulta SQL do segmento.', [
           { campo: 'definicao.sql', mensagem: 'Obrigatório' },

@@ -19,6 +19,8 @@ export default defineConfig({
       CRM_CHAVE_HASH: Buffer.alloc(32, 9).toString('base64'),
       COOKIE_CAMINHO_RENOVAR: '/v1/auth',
       CONEXOES_PERMITIR_REDE_PRIVADA: '1',
+      // Congelado em produção (docs/14), mas os testes continuam cobrindo o código. O desligado tem teste próprio.
+      CONEXOES_DIRETAS: '1',
       STORAGE_DIR: join(tmpdir(), 'crm-teste-arquivos'),
       EMAIL_CAIXA_DIR: join(tmpdir(), 'crm-teste-caixa'),
       WEB_URL: 'http://web.teste',
