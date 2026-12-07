@@ -4,6 +4,7 @@
 > Escopo do produto agora: **SMS**. Gerar mensagens de cobrança automaticamente e o arquivo pronto
 > para a plataforma de disparo (hoje o Kolmeya), em todos os formatos e opções que ela aceita.
 > Fora de escopo agora: integração por API (Kolmeya e SIC), e-mail.
+> **07/12/2026:** as etapas da seção 6 foram substituídas pelo plano `docs/14-produto-sms.md` (S0–S6). O resto deste doc continua valendo como especificação.
 
 ## 1. Princípios
 

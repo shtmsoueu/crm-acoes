@@ -38,7 +38,7 @@ export interface Contexto {
 
 /**
  * Nos testes, o "worker" roda no mesmo processo: o despacho chama o executor em segundo plano,
- * exatamente como o worker faria ao receber o id pelo BullMQ. A tela (e o teste) acompanha por GET /v1/jobs/:id.
+ * como o worker faria ao achar o job na tabela. A tela (e o teste) acompanha por GET /v1/jobs/:id.
  */
 class DespachoInline implements DespachoJobs {
   readonly descricao = 'inline (testes)';

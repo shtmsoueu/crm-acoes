@@ -1,4 +1,4 @@
-# Infra local de desenvolvimento: PostgreSQL + Redis.
+# Infra local de desenvolvimento: PostgreSQL (a fila dos jobs também fica nele).
 # Depois de subir: `pnpm build && pnpm db:migrate` (cria tabelas, RLS e ativa o papel crm_app).
 name: crm-acoes
 
@@ -20,20 +20,5 @@ services:
       timeout: 3s
       retries: 20
 
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ['redis-server', '--appendonly', 'yes']
-    ports:
-      - '6379:6379'
-    volumes:
-      - redisdata:/data
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
 volumes:
   pgdata:
-  redisdata:

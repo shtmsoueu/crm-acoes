@@ -31,18 +31,17 @@ const Esquema = z.object({
   COOKIE_CAMINHO_RENOVAR: z.string().default('/api/v1/auth'),
   STORAGE_DIR: z.string().default(resolve(RAIZ, '.data/arquivos')),
   CONEXOES_PERMITIR_REDE_PRIVADA: booleano,
+  /**
+   * Conexão direta com o banco do cliente (PostgreSQL/SQL Server) e SQL avançado. CONGELADO no plano SMS
+   * (docs/14): desligado por padrão; o público chega por arquivo. O código fica para a etapa do SIC.
+   */
+  CONEXOES_DIRETAS: booleano,
   SENHA_VAZADA_HIBP: booleano,
   LIMITE_LINHAS_PADRAO: z.coerce.number().int().positive().default(100_000),
   EMAIL_CAIXA_DIR: z.string().default(resolve(RAIZ, '.data/caixa-saida')),
   // Fraseologia (doc 04 §5): fake por padrão, sem rede. "anthropic" usa o SDK oficial (credencial do ambiente).
   LLM_PROVEDOR: z.enum(['fake', 'anthropic']).default('fake'),
   LLM_MODELO: z.string().trim().min(1).default('claude-opus-5-5'),
-  // Fila dos jobs (snapshot, mailing, retorno). Sem Redis, só em desenvolvimento: o worker consulta a tabela jobs.
-  REDIS_URL: z
-    .string()
-    .trim()
-    .optional()
-    .transform((v) => v || null),
   /** Dias que os arquivos de mailing ficam disponíveis (doc 05 §4: ex. 7 dias). Só o manifesto fica depois. */
   MAILING_DIAS_ARQUIVO: z.coerce.number().int().min(1).max(30).default(7),
 });
@@ -67,7 +66,6 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('Chaves de exemplo do .env.example não podem ser usadas em produção.');
   }
   if (producao && c.COOKIE_INSEGURO) throw new Error('COOKIE_INSEGURO não pode ser usado em produção.');
-  if (producao && !c.REDIS_URL) throw new Error('REDIS_URL é obrigatório em produção (fila dos jobs do worker).');
   return {
     ...c,
     chaveCifra: Buffer.from(c.CRM_CHAVE_CIFRA, 'base64').subarray(0, 32),

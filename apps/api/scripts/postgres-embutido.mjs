@@ -15,6 +15,9 @@ export async function iniciarPostgresEmbutido({ pasta, porta, persistente = fals
     persistent: persistente,
     // UTF-8 sempre: no Windows o initdb usaria WIN1252, que não representa todo nome de lead.
     initdbFlags: ['--encoding=UTF8', '--locale=C'],
+    // Como root (CI em contêiner, VPS) o PostgreSQL não sobe: roda como o usuário "postgres",
+    // criado se faltar, e dono da pasta de dados.
+    createPostgresUser: process.getuid?.() === 0,
     onLog: () => {},
     onError: (m) => console.error('[postgres]', String(m)),
   });

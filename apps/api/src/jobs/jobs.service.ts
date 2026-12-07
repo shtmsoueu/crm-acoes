@@ -80,7 +80,7 @@ export class JobsService {
     return rows[0]!.id;
   }
 
-  /** Avisa o worker. Se o Redis estiver fora, o job fica pendente na tabela e a varredura do worker pega. */
+  /** Avisa o worker. Se o aviso falhar, o job fica pendente na tabela e o worker pega na próxima consulta. */
   async despachar(id: string): Promise<void> {
     try {
       await this.despacho.enviar(id);

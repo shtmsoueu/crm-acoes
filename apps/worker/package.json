@@ -2,7 +2,7 @@
   "name": "@crm/worker",
   "version": "0.1.0",
   "private": true,
-  "description": "Consumidores de fila (BullMQ/Redis): mailing, render e retorno",
+  "description": "Executa os jobs da plataforma (fila no PostgreSQL): público, conferência, arquivo e retorno",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -13,9 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@crm/api": "workspace:*",
-    "bullmq": "^6.7.10",
-    "ioredis": "^6.1.0"
+    "@crm/api": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24",

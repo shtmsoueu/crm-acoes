@@ -46,8 +46,13 @@ describe('papel do DATABASE_URL (regra 1)', () => {
         await errada.close().catch(() => undefined);
       }
       expect(erro?.message).toMatch(/superusuário ou tem BYPASSRLS/);
-      const senha = decodeURIComponent(new URL(urlAdmin).password);
-      if (senha) expect(erro?.message).not.toContain(senha);
+      const alvo = new URL(urlAdmin);
+      const usuario = decodeURIComponent(alvo.username);
+      const senha = decodeURIComponent(alvo.password);
+      // A mensagem cita o papel de propósito. Se a senha for igual ao nome do papel (banco embutido:
+      // postgres/postgres), "conter a senha" não prova vazamento: aí conferimos o par usuário:senha.
+      if (senha) expect(erro?.message).not.toContain(`${usuario}:${senha}`);
+      if (senha && senha !== usuario) expect(erro?.message).not.toContain(senha);
     } finally {
       process.env.DATABASE_URL = original;
     }

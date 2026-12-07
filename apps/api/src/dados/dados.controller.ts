@@ -121,6 +121,7 @@ export class DadosController {
   @Requer('criar_acao')
   @HttpCode(200)
   validar(@Body(new ValidacaoZod(ValidarSql)) d: z.infer<typeof ValidarSql>): ResultadoValidacaoSql {
+    this.dados.exigirConexoesDiretas();
     return validarSql(d.sql, d.dialeto);
   }
 

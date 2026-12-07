@@ -62,7 +62,7 @@ Premissas adotadas enquanto Q1–Q5 do ROD não são respondidas. O Claude Code 
 | P39 | Snapshot | ~~Feito na API, de forma síncrona~~ **Fase 1c: roda no worker** (P60, P61); prévia e snapshot usam o mesmo pipeline. CPF/CNPJ do snapshot fica como **HMAC por tenant** (busca/dedupe) + **cifrado** (merge no worker de mailing); o JSON do lead não tem o documento. Snapshot e versões de segmento são imutáveis por trigger. `acao_id` nulo até a Ação existir (1b/1c). Para bases grandes, mover para o worker (BullMQ) | Doc 02 §5; regra 9 |
 | P40 | IP do cliente | A API confia em `X-Forwarded-For` só de proxy em loopback (`TRUST_PROXY`, padrão `loopback`), que é o caso do web (Next) repassando `/api/v1`. Em produção atrás de load balancer, ajustar `TRUST_PROXY` | IP certo no rate limit e no aceite dos termos |
 | P41 | SQL Server | Conector implementado e com testes unitários (classificação de erro, SSRF). **Integração real não verificada localmente** (sem Docker/SQL Server); roda com `TEST_MSSQL_URL` | Ambiente de dev |
-| P42 | Agente on-premise (modo B) | Só **especificação** (`docs/12-agente-on-premise.md`); implementação na V1 | Doc 02 §3 e prompt item 7 |
+| P42 | Agente on-premise (modo B) | Só **especificação** (`docs/arquivo/12-agente-on-premise.md`); implementação na V1 | Doc 02 §3 e prompt item 7 |
 
 ## Premissas técnicas da Fase 1b (Brand Kits e fraseologia SMS)
 
@@ -107,7 +107,7 @@ Premissas adotadas enquanto Q1–Q5 do ROD não são respondidas. O Claude Code 
 
 ## Premissas das correções 1c + Kolmeya (só arquivo, sem integração)
 
-Prompt em vigor: `docs/prompt-correcoes-1c-kolmeya.md`. Revogam: **P49** (quem cria não aprova, regra ligada por padrão), **P69** (sai a URL assinada sem sessão) e **P72** (passa a haver perfis prontos do Kolmeya).
+Prompt em vigor: `docs/arquivo/prompt-correcoes-1c-kolmeya.md`. Revogam: **P49** (quem cria não aprova, regra ligada por padrão), **P69** (sai a URL assinada sem sessão) e **P72** (passa a haver perfis prontos do Kolmeya).
 
 | # | Assunto | Premissa | Motivo |
 |---|---|---|---|
@@ -137,3 +137,13 @@ Prompt em vigor: `docs/prompt-correcoes-1c-kolmeya.md`. Revogam: **P49** (quem c
 | P100 | "Regras antigas" | Arquivo cujo manifesto não tem a ficha (gerado antes das correções de 29/11): download bloqueado; gerar de novo | Etapa 1, item 6 |
 | P101 | Ciclo de vida | "Pronta" é automática quando a conferência passa e nada barra o arquivo. Editar ou refazer o retrato volta para rascunho. Depois de disparada a ação não muda. O retorno **nunca é recusado** pela etapa (o "SAIR" precisa entrar), e vale mesmo sem "Marcar como disparada" | Etapa 1, item 1 |
 | P102 | Texto de Vencimentos | Não leva oferta nem `{valor_proposta}`. Substitui a parte do passo 4 do assistente em P94: o assistente agora só cria e edita | Etapa 1, itens 3 e 9 |
+
+## Premissas do plano SMS · S0 (07/12/2026, `docs/14-produto-sms.md`)
+
+| # | Tema | Premissa | Origem |
+|---|---|---|---|
+| P103 | Fila dos jobs | Só a tabela `jobs` no PostgreSQL (reserva com `FOR UPDATE SKIP LOCKED`). BullMQ, ioredis, `REDIS_URL` e o serviço Redis do compose saíram. Revoga P60 no que diz respeito ao Redis e a regra "REDIS_URL obrigatório em produção" | S0 |
+| P104 | Conexão direta e SQL avançado | Congelados: `CONEXOES_DIRETAS` (API) e `NEXT_PUBLIC_CONEXOES_DIRETAS` (tela) desligados por padrão. Criar, alterar, testar, usar conexão de banco ou validar SQL = 403 `conexao_direta_desligada`. Conexões de arquivo seguem normais. Os testes rodam com a variável ligada para manter o código coberto | S0 |
+| P105 | Autorização de marca no SMS | **Aberta.** Proposta: falta de autorização vira alerta no checklist do credor, e não bloqueio do arquivo. Até a resposta, vale P45 (bloqueia) | Plano SMS §2.5 |
+| P106 | Testes como root | O PostgreSQL embutido dos testes roda como o usuário `postgres` (criado se faltar) quando o processo é root. O teste de "não vazar a senha" confere o par `usuário:senha` quando a senha é igual ao nome do papel | S0 |
+| P107 | Documentação | `docs/14-produto-sms.md` é a fonte do escopo e das etapas. Prompts já executados, o agente on-premise e os resumos antigos foram para `docs/arquivo/`. O estado vigente fica num arquivo só, `docs/estado-atual.md` | S0 |
