@@ -1,9 +1,10 @@
 'use client';
 // DF-08 / DC-03: código do banco de origem → nome exibível. Sem mapeamento, o nome não vai para a peça.
+import { Landmark } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { Botao } from '@/app/_ui/campos';
-import { Aviso, Erro, Estados, Sucesso, useCarga } from '@/app/_ui/estados';
+import { Aviso, Erro, Estados, Sucesso, useCarga, Vazio } from '@/app/_ui/estados';
 import { usePode } from '@/app/_ui/sessao';
 import { api, ErroHttp } from '@/lib/api';
 
@@ -59,8 +60,21 @@ function Editor({ inicial, podeEditar, aoSalvar }: { inicial: Banco[]; podeEdita
           <tbody>
             {itens.length === 0 && (
               <tr>
-                <td colSpan={4} className="crm-nota">
-                  Nenhum banco mapeado. Enquanto isso, o nome do banco não aparece nas mensagens.
+                <td colSpan={4}>
+                  <Vazio
+                    compacto
+                    icone={Landmark}
+                    titulo="Nenhum banco mapeado"
+                    acao={
+                      podeEditar ? (
+                        <Botao type="button" secundario onClick={() => setItens([{ codigo: '', nome: '', exibirNome: true }])}>
+                          Adicionar banco
+                        </Botao>
+                      ) : null
+                    }
+                  >
+                    Enquanto isso, o nome do banco de origem não aparece nas mensagens.
+                  </Vazio>
                 </td>
               </tr>
             )}
@@ -82,7 +96,7 @@ function Editor({ inicial, podeEditar, aoSalvar }: { inicial: Banco[]; podeEdita
                       disabled={!podeEditar || proibido}
                       onChange={(e) => mudar(i, { exibirNome: e.target.checked })}
                     />
-                    {proibido && <span className="crm-nota"> nunca (DC-03)</span>}
+                    {proibido && <span className="crm-nota"> nunca</span>}
                   </td>
                   {podeEditar && (
                     <td>
@@ -118,9 +132,9 @@ export default function BancosOrigem() {
   const carga = useCarga(() => api<Banco[]>('/bancos-origem'), []);
   return (
     <>
-      <Cabecalho sobrelinha="Dados · DF-08" titulo="Bancos de" destaque="origem" />
+      <Cabecalho sobrelinha="Configurações" titulo="Bancos de" destaque="origem" />
       <Aviso>
-        O campo <b>banco_origem</b> do lead traz o código da carteira. Aqui você diz qual nome pode aparecer na mensagem. <b>GERAL</b> e <b>DESENROLA</b> nunca exibem nome.
+        O campo <b>banco_origem</b> do cliente traz o código da carteira. Aqui você diz qual nome pode aparecer na mensagem. <b>GERAL</b> e <b>DESENROLA</b> nunca exibem nome.
       </Aviso>
       <section className="crm-secao" aria-label="Mapeamento">
         <Estados carga={carga}>{(lista) => <Editor inicial={lista} podeEditar={podeEditar} aoSalvar={() => void carga.recarregar()} />}</Estados>

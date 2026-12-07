@@ -1,7 +1,8 @@
 'use client';
-// Segmento: executar (prévia = contagem + funil + 20 linhas mascaradas), congelar snapshot,
+// Segmento: prévia (contagem + funil + 20 linhas mascaradas), retratos gerados pelas ações,
 // histórico de versões imutáveis e criação de nova versão.
 import type { DefinicaoParametro, Funil as TFunil, LeadMascarado, ResultadoPreview, ResultadoValidacaoSql, ValoresParametros } from '@crm/contracts';
+import { Layers } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -60,7 +61,7 @@ function Resumo({ total, funil, truncado, limite }: { total: number; funil: TFun
     <>
       <div className="crm-grade-indicadores">
         <div className="crm-card crm-kpi--forte">
-          <span className="crm-rotulo">Leads prontos</span>
+          <span className="crm-rotulo">Clientes prontos</span>
           <span className="crm-numero">{numero(total)}</span>
         </div>
         <div className="crm-card">
@@ -78,24 +79,23 @@ function Resumo({ total, funil, truncado, limite }: { total: number; funil: TFun
       </div>
       {truncado && (
         <Aviso titulo="Resultado cortado no limite do plano">
-          A consulta parou em {numero(limite ?? funil.entrada)} linhas. Refine o SQL ou os filtros para não perder leads.
+          A consulta parou em {numero(limite ?? funil.entrada)} linhas. Refine o SQL ou os filtros para não perder clientes.
         </Aviso>
       )}
     </>
   );
 }
 
-function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }) {
+function Executar({ seg }: { seg: Segmento }) {
   const podeExecutar = usePode('criar_acao');
   const [numeroVersao, setNumeroVersao] = useState(seg.versaoAtual);
   const versao = seg.versoes.find((v) => v.numero === numeroVersao) ?? seg.versoes[0]!;
   const [valores, setValores] = useState<Record<string, string>>({});
   const [resultado, setResultado] = useState<ResultadoPreview | null>(null);
-  const [snap, setSnap] = useState<{ id: string; total: number } | null>(null);
   const [erro, setErro] = useState<unknown>(null);
-  const [ocupado, setOcupado] = useState<'previa' | 'snapshot' | null>(null);
+  const [ocupado, setOcupado] = useState<'previa' | null>(null);
 
-  if (!podeExecutar) return <Aviso>Executar prévia e congelar snapshot exige o papel Analista, Admin ou Owner.</Aviso>;
+  if (!podeExecutar) return <Aviso>Executar a prévia exige o papel Analista, Admin ou Owner.</Aviso>;
 
   const corpo = () => ({
     versao: numeroVersao,
@@ -106,26 +106,11 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
     e.preventDefault();
     setOcupado('previa');
     setErro(null);
-    setSnap(null);
     try {
       setResultado(await api<ResultadoPreview>(`/segmentos/${seg.id}/previa`, { corpo: corpo() }));
     } catch (e) {
       setErro(e);
       setResultado(null);
-    } finally {
-      setOcupado(null);
-    }
-  }
-
-  async function congelar() {
-    setOcupado('snapshot');
-    setErro(null);
-    try {
-      const r = await api<{ id: string; total: number }>(`/segmentos/${seg.id}/snapshots`, { corpo: corpo() });
-      setSnap(r);
-      aoCongelar();
-    } catch (e) {
-      setErro(e);
     } finally {
       setOcupado(null);
     }
@@ -184,13 +169,10 @@ function Executar({ seg, aoCongelar }: { seg: Segmento; aoCongelar: () => void }
           <Funil funil={resultado.funil} />
           <h3 className="crm-h3">Amostra mascarada ({numero(resultado.amostra.length)} de {numero(resultado.total)})</h3>
           <Amostra leads={resultado.amostra} />
-          <div className="flex flex-wrap items-center gap-4">
-            <Botao type="button" ocupado={ocupado === 'snapshot'} onClick={() => void congelar()}>
-              Congelar snapshot
-            </Botao>
-            <span className="crm-nota">Executa de novo e guarda o resultado com data e hora. Não pode ser alterado depois.</span>
-          </div>
-          {snap && <Sucesso>Snapshot criado com {numero(snap.total)} leads.</Sucesso>}
+          {/* Item 19: o retrato do público (snapshot) só nasce pela Ação, para ficar ligado a ela. */}
+          <p className="crm-nota">
+            Para usar este público, crie uma <Link href="/acoes/nova">ação</Link>: o retrato do público é gerado dentro dela.
+          </p>
         </div>
       )}
     </section>
@@ -205,9 +187,20 @@ function Snapshots({ segId, versaoCarga }: { segId: string; versaoCarga: number 
   return (
     <section className="crm-secao" aria-labelledby="snapshots">
       <h2 id="snapshots" className="crm-h2">
-        Snapshots
+        Retratos do público
       </h2>
-      <Estados carga={carga} vazio={<Vazio titulo="Nenhum snapshot">Gere uma prévia e congele o resultado para registrar “para quem foi enviado”.</Vazio>}>
+      <Estados
+        carga={carga}
+        vazio={
+          <Vazio
+            icone={Layers}
+            titulo="Nenhum retrato do público ainda"
+            acao={null}
+          >
+            Os retratos aparecem aqui quando uma ação usa este segmento.
+          </Vazio>
+        }
+      >
         {(lista) => (
           <div className="overflow-x-auto">
             <table className="crm-tabela">
@@ -215,7 +208,7 @@ function Snapshots({ segId, versaoCarga }: { segId: string; versaoCarga: number 
                 <tr>
                   <th scope="col">Quando</th>
                   <th scope="col">Versão</th>
-                  <th scope="col">Leads</th>
+                  <th scope="col">Clientes</th>
                   <th scope="col">Parâmetros</th>
                   <th scope="col">Por</th>
                   <th scope="col">
@@ -325,7 +318,6 @@ export default function DetalheSegmento() {
   const podeEditar = usePode('criar_acao');
   const carga = useCarga(() => api<Segmento>(`/segmentos/${id}`), [id]);
   const [editando, setEditando] = useState(false);
-  const [contadorSnap, setContadorSnap] = useState(0);
   const [aviso, setAviso] = useState<string | null>(null);
 
   if (carga.erro) return <Erro erro={carga.erro} tentarDeNovo={carga.recarregar} />;
@@ -344,8 +336,8 @@ export default function DetalheSegmento() {
       </p>
       {aviso && <Sucesso>{aviso}</Sucesso>}
 
-      <Executar key={seg.versaoAtual} seg={seg} aoCongelar={() => setContadorSnap((n) => n + 1)} />
-      <Snapshots segId={seg.id} versaoCarga={contadorSnap} />
+      <Executar key={seg.versaoAtual} seg={seg} />
+      <Snapshots segId={seg.id} versaoCarga={0} />
 
       <section className="crm-secao" aria-labelledby="versoes">
         <div className="flex flex-wrap items-center justify-between gap-3">

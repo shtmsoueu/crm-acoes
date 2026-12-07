@@ -166,3 +166,21 @@ describe('regras de conteúdo (alertas: aprovação só com justificativa)', () 
     expect(r.alertas.map((a) => a.codigo)).toContain('PALAVRA_PROIBIDA');
   });
 });
+
+describe('objetivo × fase (correções 1c, item 9)', () => {
+  it('avisa quando o objetivo não combina com a fase (alerta, não bloqueia)', () => {
+    const r = v(BOM, { fase: 'antecipacao', objetivo: 'reativacao' });
+    expect(r.alertas.map((a) => a.codigo)).toContain('OBJETIVO_FORA_DA_FASE');
+    expect(r.alertas.find((a) => a.codigo === 'OBJETIVO_FORA_DA_FASE')!.detalhe).toContain('Antecipação');
+    expect(r.bloqueante).toBe(false);
+    expect(r.exigeJustificativa).toBe(true);
+  });
+
+  it('objetivo que combina com a fase não gera aviso', () => {
+    expect(codigos(BOM, { fase: 'atraso', objetivo: 'oferta_desconto' })).not.toContain('OBJETIVO_FORA_DA_FASE');
+  });
+
+  it('sem objetivo informado (validação só do texto), não avisa', () => {
+    expect(codigos(BOM)).not.toContain('OBJETIVO_FORA_DA_FASE');
+  });
+});

@@ -13,7 +13,10 @@ const USUARIO_B1 = 'bbbbbbbb-1111-4000-8000-000000000001';
 
 // SQLSTATE 42501 (insufficient_privilege) não depende do idioma do servidor (lc_messages pode ser pt_BR).
 const NEGADO = { code: '42501' };
-const NEGADO_POR_RLS = { code: '42501', message: expect.stringMatching(/row-level security|segurança (em|no) nível de linha/) };
+const NEGADO_POR_RLS = {
+  code: '42501',
+  message: expect.stringMatching(/row-level security|segurança (em|no) nível de linha/),
+};
 
 let admin: pg.Client;
 let banco: Banco;
@@ -55,7 +58,11 @@ describe('papel da aplicação', () => {
   });
 
   it('toda tabela do schema public (exceto schema_migrations) tem RLS habilitado e forçado', async () => {
-    const { rows } = await banco.consultaTecnica<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+    const { rows } = await banco.consultaTecnica<{
+      relname: string;
+      relrowsecurity: boolean;
+      relforcerowsecurity: boolean;
+    }>(
       `SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'schema_migrations'`,
@@ -67,7 +74,13 @@ describe('papel da aplicação', () => {
   });
 
   it('GRANTs: crm_app conecta, usa o schema, lê toda tabela, mas não cria objetos nem é dono de nada', async () => {
-    const { rows } = await banco.consultaTecnica<{ conecta: boolean; usa: boolean; cria: boolean; donos: number; sem_select: string[] }>(
+    const { rows } = await banco.consultaTecnica<{
+      conecta: boolean;
+      usa: boolean;
+      cria: boolean;
+      donos: number;
+      sem_select: string[];
+    }>(
       `SELECT has_database_privilege(current_database(), 'CONNECT') AS conecta,
               has_schema_privilege('public', 'USAGE') AS usa,
               has_schema_privilege('public', 'CREATE') AS cria,
@@ -108,27 +121,36 @@ describe('com contexto do tenant A', () => {
   });
 
   it('SELECT * FROM tenants devolve só o próprio tenant', async () => {
-    const linhas = await banco.comTenant(TENANT_A, async (c) => (await c.query('SELECT id FROM tenants')).rows);
+    const linhas = await banco.comTenant(
+      TENANT_A,
+      async (c) => (await c.query('SELECT id FROM tenants')).rows,
+    );
     expect(linhas).toEqual([{ id: TENANT_A }]);
   });
 
   it('SELECT * FROM audit_logs devolve só os eventos do A', async () => {
-    const linhas = await banco.comTenant(TENANT_A, async (c) => (await c.query('SELECT * FROM audit_logs')).rows);
+    const linhas = await banco.comTenant(
+      TENANT_A,
+      async (c) => (await c.query('SELECT * FROM audit_logs')).rows,
+    );
     expect(linhas).toHaveLength(1);
     expect(linhas[0]?.tenant_id).toBe(TENANT_A);
   });
 
   it('buscar usuário do B pelo id devolve vazio', async () => {
-    const r = await banco.comTenant(TENANT_A, (c) => c.query('SELECT * FROM users WHERE id = $1', [USUARIO_B1]));
+    const r = await banco.comTenant(TENANT_A, (c) =>
+      c.query('SELECT * FROM users WHERE id = $1', [USUARIO_B1]),
+    );
     expect(r.rowCount).toBe(0);
   });
 
   it('INSERT de usuário no tenant B é rejeitado pela política (WITH CHECK)', async () => {
     await expect(
       banco.comTenant(TENANT_A, (c) =>
-        c.query("INSERT INTO users (tenant_id, email, nome, papel) VALUES ($1, 'x@beta.exemplo', 'Intruso Ficticio', 'admin')", [
-          TENANT_B,
-        ]),
+        c.query(
+          "INSERT INTO users (tenant_id, email, nome, papel) VALUES ($1, 'x@beta.exemplo', 'Intruso Ficticio', 'admin')",
+          [TENANT_B],
+        ),
       ),
     ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
@@ -143,24 +165,32 @@ describe('com contexto do tenant A', () => {
   });
 
   it('DELETE de usuário do B não afeta nenhuma linha', async () => {
-    const r = await banco.comTenant(TENANT_A, (c) => c.query('DELETE FROM users WHERE id = $1', [USUARIO_B1]));
+    const r = await banco.comTenant(TENANT_A, (c) =>
+      c.query('DELETE FROM users WHERE id = $1', [USUARIO_B1]),
+    );
     expect(r.rowCount).toBe(0);
   });
 
   it('mover um usuário do A para o B é rejeitado (WITH CHECK no UPDATE)', async () => {
     await expect(
-      banco.comTenant(TENANT_A, (c) => c.query('UPDATE users SET tenant_id = $1 WHERE id = $2', [TENANT_B, USUARIO_A1])),
+      banco.comTenant(TENANT_A, (c) =>
+        c.query('UPDATE users SET tenant_id = $1 WHERE id = $2', [TENANT_B, USUARIO_A1]),
+      ),
     ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
 
   it('INSERT em audit_logs do próprio tenant funciona; do B é rejeitado', async () => {
     const ok = await banco.comTenant(TENANT_A, (c) =>
-      c.query("INSERT INTO audit_logs (tenant_id, acao, entidade) VALUES ($1, 'teste', 'isolamento')", [TENANT_A]),
+      c.query("INSERT INTO audit_logs (tenant_id, acao, entidade) VALUES ($1, 'teste', 'isolamento')", [
+        TENANT_A,
+      ]),
     );
     expect(ok.rowCount).toBe(1);
     await expect(
       banco.comTenant(TENANT_A, (c) =>
-        c.query("INSERT INTO audit_logs (tenant_id, acao, entidade) VALUES ($1, 'teste', 'isolamento')", [TENANT_B]),
+        c.query("INSERT INTO audit_logs (tenant_id, acao, entidade) VALUES ($1, 'teste', 'isolamento')", [
+          TENANT_B,
+        ]),
       ),
     ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
@@ -168,8 +198,12 @@ describe('com contexto do tenant A', () => {
 
 describe('audit_logs é imutável', () => {
   it('crm_app não pode alterar nem apagar', async () => {
-    await expect(banco.comTenant(TENANT_A, (c) => c.query("UPDATE audit_logs SET acao = 'x'"))).rejects.toMatchObject(NEGADO);
-    await expect(banco.comTenant(TENANT_A, (c) => c.query('DELETE FROM audit_logs'))).rejects.toMatchObject(NEGADO);
+    await expect(
+      banco.comTenant(TENANT_A, (c) => c.query("UPDATE audit_logs SET acao = 'x'")),
+    ).rejects.toMatchObject(NEGADO);
+    await expect(banco.comTenant(TENANT_A, (c) => c.query('DELETE FROM audit_logs'))).rejects.toMatchObject(
+      NEGADO,
+    );
   });
 
   it('nem o dono das tabelas consegue alterar, apagar ou truncar (trigger)', async () => {
@@ -198,12 +232,17 @@ describe('pool não vaza contexto de tenant', () => {
 
   it('tenant B vê só o B logo depois do A, na mesma conexão', async () => {
     await banco.comTenant(TENANT_A, (c) => c.query('SELECT 1'));
-    const linhas = await banco.comTenant(TENANT_B, async (c) => (await c.query('SELECT tenant_id FROM users')).rows);
+    const linhas = await banco.comTenant(
+      TENANT_B,
+      async (c) => (await c.query('SELECT tenant_id FROM users')).rows,
+    );
     expect(linhas).toEqual([{ tenant_id: TENANT_B }]);
   });
 
   it('tenantId malformado é recusado antes de chegar ao banco', async () => {
-    await expect(banco.comTenant("x' OR 1=1 --", (c) => c.query('SELECT 1'))).rejects.toThrow(/tenantId inválido/);
+    await expect(banco.comTenant("x' OR 1=1 --", (c) => c.query('SELECT 1'))).rejects.toThrow(
+      /tenantId inválido/,
+    );
   });
 });
 
@@ -217,13 +256,28 @@ describe('funções de autenticação (SECURITY DEFINER)', () => {
   });
 
   it('funções definer têm search_path fixo, dono crm_auth e não são executáveis por PUBLIC', async () => {
-    const { rows } = await admin.query<{ proname: string; dono: string; config: string[] | null; publico: boolean }>(
+    const { rows } = await admin.query<{
+      proname: string;
+      dono: string;
+      config: string[] | null;
+      publico: boolean;
+    }>(
       `SELECT p.proname, pg_get_userbyid(p.proowner) AS dono, p.proconfig AS config,
               has_function_privilege('public', p.oid, 'EXECUTE') AS publico
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname = 'public' AND p.prosecdef`,
     );
-    expect(rows.map((r) => r.proname).sort()).toEqual(['auth_localizar_login', 'auth_resolver_sessao', 'auth_resolver_token', 'onboarding_criar_empresa']);
+    // Inventário fechado: função definer nova só entra aqui de propósito (0006: reserva de jobs e limpeza do worker).
+    expect(rows.map((r) => r.proname).sort()).toEqual([
+      'auth_localizar_login',
+      'auth_resolver_sessao',
+      'auth_resolver_token',
+      'exportacoes_expiradas',
+      'jobs_encerrar_abandonados',
+      'jobs_reservar',
+      'onboarding_criar_empresa',
+      'retornos_blacklist_expirados',
+    ]);
     for (const r of rows) {
       expect(r.dono, r.proname).toBe('crm_auth');
       expect(r.config, r.proname).toContain('search_path=public, pg_temp');
@@ -232,13 +286,26 @@ describe('funções de autenticação (SECURITY DEFINER)', () => {
   });
 
   it('a função de login devolve só (tenant, usuário) — nunca hash de senha', async () => {
-    const { fields } = await banco.consultaTecnica("SELECT * FROM auth_localizar_login('ana.teste@alfa.exemplo')");
+    const { fields } = await banco.consultaTecnica(
+      "SELECT * FROM auth_localizar_login('ana.teste@alfa.exemplo')",
+    );
     expect(fields.map((f) => f.name)).toEqual(['tenant_id', 'user_id']);
   });
 });
 
 describe('isolamento nas tabelas da Fase 1a', () => {
-  const tabelas = ['legal_acceptances', 'auth_tokens', 'sessions', 'data_sources', 'bancos_origem', 'suppression_list', 'segments', 'segment_versions', 'segment_snapshots', 'snapshot_leads'];
+  const tabelas = [
+    'legal_acceptances',
+    'auth_tokens',
+    'sessions',
+    'data_sources',
+    'bancos_origem',
+    'suppression_list',
+    'segments',
+    'segment_versions',
+    'segment_snapshots',
+    'snapshot_leads',
+  ];
 
   beforeAll(async () => {
     await admin.query(`
@@ -259,22 +326,179 @@ describe('isolamento nas tabelas da Fase 1a', () => {
     expect((await banco.consultaTecnica(`SELECT * FROM ${t}`)).rowCount).toBe(0);
   });
 
-  it.each(['bancos_origem', 'data_sources', 'segments', 'segment_versions'])('%s: tenant A só vê o A', async (t) => {
-    const linhas = await banco.comTenant(TENANT_A, async (c) => (await c.query(`SELECT tenant_id FROM ${t}`)).rows);
-    expect(linhas.length).toBeGreaterThan(0);
-    expect(new Set(linhas.map((l) => l.tenant_id))).toEqual(new Set([TENANT_A]));
-  });
+  it.each(['bancos_origem', 'data_sources', 'segments', 'segment_versions'])(
+    '%s: tenant A só vê o A',
+    async (t) => {
+      const linhas = await banco.comTenant(
+        TENANT_A,
+        async (c) => (await c.query(`SELECT tenant_id FROM ${t}`)).rows,
+      );
+      expect(linhas.length).toBeGreaterThan(0);
+      expect(new Set(linhas.map((l) => l.tenant_id))).toEqual(new Set([TENANT_A]));
+    },
+  );
 
   it('tenant A não cria segmento apontando para a conexão do B', async () => {
     await expect(
       banco.comTenant(TENANT_A, (c) =>
-        c.query("INSERT INTO segments (tenant_id, data_source_id, nome) VALUES ($1, 'bbbbbbbb-2222-4000-8000-000000000001', 'x')", [TENANT_B]),
+        c.query(
+          "INSERT INTO segments (tenant_id, data_source_id, nome) VALUES ($1, 'bbbbbbbb-2222-4000-8000-000000000001', 'x')",
+          [TENANT_B],
+        ),
       ),
     ).rejects.toMatchObject(NEGADO_POR_RLS);
   });
 
   it('versões de segmento são imutáveis (nem o dono altera)', async () => {
-    await expect(admin.query("UPDATE segment_versions SET definicao = '{\"x\":1}'")).rejects.toThrow(/imutável/);
+    await expect(admin.query('UPDATE segment_versions SET definicao = \'{"x":1}\'')).rejects.toThrow(
+      /imutável/,
+    );
     await expect(admin.query('DELETE FROM segment_versions')).rejects.toThrow(/imutável/);
+  });
+});
+
+describe('isolamento nas tabelas da Fase 1c (ação, jobs, mailing, retorno)', () => {
+  const tabelas = [
+    'export_profiles',
+    'acoes',
+    'acao_variacoes',
+    'jobs',
+    'action_exports',
+    'export_linhas',
+    'retornos',
+    'retorno_eventos',
+    'telefones_invalidos',
+  ];
+  const KIT_A = 'aaaaaaaa-4444-4000-8000-000000000001';
+  const KIT_B = 'bbbbbbbb-4444-4000-8000-000000000001';
+  const ACAO_A = 'aaaaaaaa-5555-4000-8000-000000000001';
+  const ACAO_B = 'bbbbbbbb-5555-4000-8000-000000000001';
+  const JOB_B = 'bbbbbbbb-6666-4000-8000-000000000001';
+
+  beforeAll(async () => {
+    await admin.query(`
+      INSERT INTO brand_kits (id, tenant_id, tipo, nome) VALUES ('${KIT_A}', '${TENANT_A}', 'credor', 'Credor A'), ('${KIT_B}', '${TENANT_B}', 'credor', 'Credor B');
+      INSERT INTO export_profiles (tenant_id, nome, plataforma, colunas) VALUES
+        ('${TENANT_A}', 'Perfil A', 'Plataforma X', '[{"titulo":"t","campo":"telefone"}]'), ('${TENANT_B}', 'Perfil B', 'Plataforma X', '[{"titulo":"t","campo":"telefone"}]');
+      INSERT INTO acoes (id, tenant_id, nome, tipo_acao, brand_kit_id, segment_id, codigo) VALUES
+        ('${ACAO_A}', '${TENANT_A}', 'Acao A', 'ativo', '${KIT_A}', 'aaaaaaaa-3333-4000-8000-000000000001', 'A0001'),
+        ('${ACAO_B}', '${TENANT_B}', 'Acao B', 'ativo', '${KIT_B}', 'bbbbbbbb-3333-4000-8000-000000000001', 'A0001');
+      INSERT INTO jobs (tenant_id, tipo, acao_id) VALUES ('${TENANT_A}', 'qualidade', '${ACAO_A}');
+      INSERT INTO jobs (id, tenant_id, tipo, acao_id, criado_em) VALUES ('${JOB_B}', '${TENANT_B}', 'qualidade', '${ACAO_B}', now() - interval '1 hour');
+      INSERT INTO telefones_invalidos (tenant_id, telefone_hash) VALUES ('${TENANT_A}', '\\x01'), ('${TENANT_B}', '\\x01');
+    `);
+  });
+
+  it.each(tabelas)('%s: sem contexto devolve 0 linhas', async (t) => {
+    expect((await banco.consultaTecnica(`SELECT * FROM ${t}`)).rowCount).toBe(0);
+  });
+
+  it.each(['export_profiles', 'acoes', 'jobs', 'telefones_invalidos'])(
+    '%s: tenant A só vê o A',
+    async (t) => {
+      const linhas = await banco.comTenant(
+        TENANT_A,
+        async (c) => (await c.query(`SELECT tenant_id FROM ${t}`)).rows,
+      );
+      expect(linhas.length).toBeGreaterThan(0);
+      expect(new Set(linhas.map((l) => l.tenant_id))).toEqual(new Set([TENANT_A]));
+    },
+  );
+
+  it('tenant A não altera job nem ação do B (0 linhas) e não cria ação no B', async () => {
+    const r = await banco.comTenant(TENANT_A, (c) =>
+      c.query("UPDATE jobs SET status = 'falhou' WHERE id = $1", [JOB_B]),
+    );
+    expect(r.rowCount).toBe(0);
+    await expect(
+      banco.comTenant(TENANT_A, (c) =>
+        c.query(
+          "INSERT INTO acoes (tenant_id, nome, tipo_acao, brand_kit_id, segment_id, codigo) VALUES ($1, 'x', 'ativo', $2, 'bbbbbbbb-3333-4000-8000-000000000001', 'A0002')",
+          [TENANT_B, KIT_B],
+        ),
+      ),
+    ).rejects.toMatchObject(NEGADO_POR_RLS);
+  });
+
+  it('jobs_reservar devolve só (id, tenant, tipo) e reserva cada job uma vez', async () => {
+    const { rows, fields } = await banco.consultaTecnica('SELECT * FROM jobs_reservar($1)', [JOB_B]);
+    expect(fields.map((f) => f.name)).toEqual(['id', 'tenant_id', 'tipo']);
+    expect(rows[0]).toEqual({ id: JOB_B, tenant_id: TENANT_B, tipo: 'qualidade' });
+    expect((await banco.consultaTecnica('SELECT * FROM jobs_reservar($1)', [JOB_B])).rowCount).toBe(0);
+  });
+
+  it('crm_app não assume o papel dono das funções de job', async () => {
+    await expect(banco.consultaTecnica('SET ROLE crm_auth')).rejects.toMatchObject(NEGADO);
+  });
+
+  it('CODACAO é único por tenant (índice em tenant_id + codigo), e o mesmo número existe em outro tenant', async () => {
+    const { rows } = await admin.query("SELECT pg_get_indexdef('acoes_codigo_unico'::regclass) AS def");
+    expect(rows[0].def).toMatch(/UNIQUE INDEX .* \(tenant_id, codigo\)/);
+    const codigos = await admin.query('SELECT codigo FROM acoes WHERE id = ANY($1)', [[ACAO_A, ACAO_B]]);
+    expect(codigos.rows.map((r) => r.codigo)).toEqual(['A0001', 'A0001']);
+  });
+});
+
+describe('isolamento nas tabelas das correções 1c + Kolmeya (centros de custo e downloads)', () => {
+  const KIT_A = 'aaaaaaaa-4444-4000-8000-000000000001';
+  const KIT_B = 'bbbbbbbb-4444-4000-8000-000000000001';
+
+  beforeAll(async () => {
+    const usuarioA = (
+      await admin.query<{ id: string }>('SELECT id FROM users WHERE tenant_id = $1 LIMIT 1', [TENANT_A])
+    ).rows[0]!.id;
+    const usuarioB = (
+      await admin.query<{ id: string }>('SELECT id FROM users WHERE tenant_id = $1 LIMIT 1', [TENANT_B])
+    ).rows[0]!.id;
+    await admin.query(
+      `INSERT INTO kolmeya_centros_custo (tenant_id, brand_kit_id, centro_id, nome) VALUES ($1, $2, 900001, 'CENTRO A'), ($3, $4, 900002, 'CENTRO B')`,
+      [TENANT_A, KIT_A, TENANT_B, KIT_B],
+    );
+    await admin.query(
+      `INSERT INTO retornos (id, tenant_id, acao_id, nome_arquivo, mapeamento) VALUES
+         ('aaaaaaaa-7777-4000-8000-000000000001', $1, 'aaaaaaaa-5555-4000-8000-000000000001', 'a.csv', '{}'),
+         ('bbbbbbbb-7777-4000-8000-000000000001', $2, 'bbbbbbbb-5555-4000-8000-000000000001', 'b.csv', '{}')`,
+      [TENANT_A, TENANT_B],
+    );
+    await admin.query(
+      `INSERT INTO download_tokens (tenant_id, token_hash, usuario_id, retorno_id, arquivo, expira_em) VALUES
+         ($1, '\\xa1', $2, 'aaaaaaaa-7777-4000-8000-000000000001', 'blacklist', now() + interval '15 minutes'),
+         ($3, '\\xb1', $4, 'bbbbbbbb-7777-4000-8000-000000000001', 'blacklist', now() + interval '15 minutes')`,
+      [TENANT_A, usuarioA, TENANT_B, usuarioB],
+    );
+  });
+
+  it.each(['kolmeya_centros_custo', 'download_tokens'])(
+    '%s: sem contexto devolve 0 linhas; tenant A só vê o A',
+    async (t) => {
+      expect((await banco.consultaTecnica(`SELECT * FROM ${t}`)).rowCount).toBe(0);
+      const linhas = await banco.comTenant(
+        TENANT_A,
+        async (c) => (await c.query(`SELECT tenant_id FROM ${t}`)).rows,
+      );
+      expect(linhas.length).toBeGreaterThan(0);
+      expect(new Set(linhas.map((l) => l.tenant_id))).toEqual(new Set([TENANT_A]));
+    },
+  );
+
+  it('tenant A não usa o token do B nem cria centro de custo no B', async () => {
+    const r = await banco.comTenant(TENANT_A, (c) =>
+      c.query("UPDATE download_tokens SET usado_em = now() WHERE token_hash = '\\xb1'"),
+    );
+    expect(r.rowCount).toBe(0);
+    await expect(
+      banco.comTenant(TENANT_A, (c) =>
+        c.query(
+          "INSERT INTO kolmeya_centros_custo (tenant_id, brand_kit_id, centro_id, nome) VALUES ($1, $2, 1, 'x')",
+          [TENANT_B, KIT_B],
+        ),
+      ),
+    ).rejects.toMatchObject(NEGADO_POR_RLS);
+  });
+
+  it('o app não apaga token (só marca o uso)', async () => {
+    await expect(
+      banco.comTenant(TENANT_A, (c) => c.query('DELETE FROM download_tokens')),
+    ).rejects.toMatchObject(NEGADO);
   });
 });

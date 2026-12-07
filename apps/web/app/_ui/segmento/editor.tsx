@@ -1,7 +1,7 @@
 'use client';
 // Editor da definição do segmento (doc 02 §5):
 //  - SQL avançado (só bancos): validado por parser na API antes de salvar; parâmetros tipados :nome
-//  - mapeamento das colunas para o lead canônico (inclui banco_origem, DF-08)
+//  - mapeamento das colunas para o lead canônico (automático pelo nome da coluna ou pelo modelo da fonte)
 //  - filtros visuais (no-code), aplicados sobre o lead já canônico
 import {
   CAMPOS_OBRIGATORIOS,
@@ -13,10 +13,11 @@ import {
   type DefinicaoSegmento,
   type ResultadoValidacaoSql,
 } from '@crm/contracts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Botao, Caixa, Entrada } from '@/app/_ui/campos';
 import { Erro, Sucesso } from '@/app/_ui/estados';
 import { api } from '@/lib/api';
+import { mapearAutomatico } from '@/lib/mapeamento';
 import { ROTULO_CAMPO, ROTULO_FLAG } from '@/lib/rotulos';
 
 export type Definicao = DefinicaoSegmento;
@@ -43,9 +44,14 @@ interface Props {
   aoMudar: (d: Definicao) => void;
   /** Avisa o pai se o SQL atual foi validado (salvar exige validação). */
   aoValidar?: (ok: boolean) => void;
+  /** Item 13: último mapeamento salvo para esta fonte. */
+  modelo?: Definicao['mapeamento'] | null;
 }
 
-export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValidar }: Props) {
+const mapaVazio = (m: Definicao['mapeamento']) =>
+  !Object.keys(m.campos).length && !m.telefones.length && !m.emails.length && !Object.keys(m.flags).length;
+
+export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValidar, modelo }: Props) {
   const [colunas, setColunas] = useState<string[]>(colunasIniciais);
   const [validacao, setValidacao] = useState<ResultadoValidacaoSql | null>(null);
   const [erroValidar, setErroValidar] = useState<unknown>(null);
@@ -58,6 +64,12 @@ export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValid
   const mudar = (p: Partial<Definicao>) => aoMudar({ ...d, ...p });
   const mudarMapa = (p: Partial<Definicao['mapeamento']>) => mudar({ mapeamento: { ...m, ...p } });
   const mudarFiltro = (p: Partial<Definicao['filtros']>) => mudar({ filtros: { ...f, ...p } });
+
+  // Com as colunas conhecidas e nada mapeado ainda, preenche sozinho (modelo da fonte ou nome da coluna).
+  useEffect(() => {
+    if (colunas.length && mapaVazio(m)) mudarMapa(mapearAutomatico(colunas, modelo));
+    // Só quando as colunas mudam (não a cada tecla do mapeamento).
+  }, [colunas]);
 
   async function validar() {
     setValidando(true);
@@ -85,7 +97,7 @@ export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValid
   const alternar = (lista: string[], item: string) => (lista.includes(item) ? lista.filter((x) => x !== item) : [...lista, item]);
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       {ehBanco && (
         <section className="grid gap-3" aria-labelledby="sec-sql">
           <h3 id="sec-sql" className="crm-h3">
@@ -185,12 +197,21 @@ export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValid
 
       <section className="grid gap-3" aria-labelledby="sec-mapa">
         <h3 id="sec-mapa" className="crm-h3">
-          {ehBanco ? '2.' : '1.'} Mapeamento para o lead
+          {ehBanco ? '2.' : '1.'} Mapeamento dos campos do cliente
         </h3>
         {colunas.length === 0 ? (
           <p className="crm-nota">{ehBanco ? 'Valide o SQL para listar as colunas.' : 'O arquivo não tem colunas.'}</p>
         ) : (
           <>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="crm-nota">
+                {modelo ? 'Preenchido com o último mapeamento usado nesta fonte.' : 'Preenchido pelo nome das colunas.'} Confira
+                antes de salvar.
+              </span>
+              <Botao type="button" secundario onClick={() => mudarMapa(mapearAutomatico(colunas, modelo))}>
+                Preencher de novo
+              </Botao>
+            </div>
             <div className="grid gap-3 md:grid-cols-2">
               {CampoEscalar.options.map((campo) => {
                 const obrig = CAMPOS_OBRIGATORIOS.includes(campo);
@@ -252,7 +273,7 @@ export function EditorDefinicao({ tipo, colunasIniciais, valor, aoMudar, aoValid
               </fieldset>
             </div>
             <fieldset className="crm-miolo">
-              <legend className="crm-rotulo">Flags (opt-out, acordo ativo, óbito e judicial tiram o lead)</legend>
+              <legend className="crm-rotulo">Flags (opt-out, acordo ativo, óbito e judicial tiram o cliente)</legend>
               <div className="grid gap-3 md:grid-cols-3">
                 {FlagLead.options.map((flag) => (
                   <label key={flag} className="crm-campo">

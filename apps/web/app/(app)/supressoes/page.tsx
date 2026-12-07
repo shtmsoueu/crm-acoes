@@ -1,5 +1,6 @@
 'use client';
 // Lista de supressão (blacklist do tenant). Só o HMAC do valor é guardado: a tela nunca mostra o CPF/telefone/e-mail.
+import { ShieldOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { Botao, Entrada, Selecao } from '@/app/_ui/campos';
@@ -112,7 +113,22 @@ export default function Supressoes() {
         <h2 id="lista-sup" className="crm-h2">
           Suprimidos
         </h2>
-        <Estados carga={carga} vazio={<Vazio titulo="Ninguém na lista de supressão" />}>
+        <Estados
+          carga={carga}
+          vazio={
+            <Vazio
+              icone={ShieldOff}
+              titulo="Ninguém na lista de supressão"
+              acao={
+                <a href="#nova-sup" className="crm-btn crm-btn--sec">
+                  Adicionar contato
+                </a>
+              }
+            >
+              Opt-outs do retorno (SAIR) entram aqui sozinhos e bloqueiam o contato em todas as ações.
+            </Vazio>
+          }
+        >
           {(lista) => (
             <div className="overflow-x-auto">
               <table className="crm-tabela">

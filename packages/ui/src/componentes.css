@@ -49,7 +49,7 @@
 .crm-h2 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--crm-esp-2);
   font-family: var(--crm-fonte-titulos);
   font-size: var(--crm-fs-h2);
   font-weight: var(--crm-peso-semibold);
@@ -173,8 +173,8 @@
 .crm-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
+  gap: var(--crm-esp-2);
+  padding: var(--crm-esp-1) var(--crm-esp-3);
   border-radius: var(--crm-raio-sm);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   background: var(--crm-superficie-card);
@@ -198,7 +198,7 @@
 .crm-seg {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--crm-esp-1);
   padding: var(--crm-esp-1);
   background: var(--crm-superficie-pagina);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
@@ -207,7 +207,7 @@
 .crm-seg button {
   all: unset;
   cursor: pointer;
-  padding: 7px 14px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   border-radius: var(--crm-raio-sm);
   font-size: var(--crm-fs-corpo);
   color: var(--crm-texto-secundario);
@@ -226,7 +226,7 @@
 }
 .crm-abas {
   display: flex;
-  gap: 6px;
+  gap: var(--crm-esp-2);
   border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
   overflow-x: auto;
 }
@@ -234,8 +234,8 @@
   all: unset;
   position: relative;
   cursor: pointer;
-  padding: 12px 4px;
-  margin-right: 14px;
+  padding: var(--crm-esp-3) var(--crm-esp-1);
+  margin-right: var(--crm-esp-3);
   font-size: var(--crm-fs-corpo);
   color: var(--crm-texto-secundario);
   white-space: nowrap;
@@ -277,7 +277,7 @@
   font: inherit;
   font-size: var(--crm-fs-corpo);
   min-height: var(--crm-campo-altura);
-  padding: var(--crm-esp-2) 10px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   border-radius: var(--crm-raio-sm);
   background: var(--crm-superficie-card);
@@ -288,6 +288,28 @@
 .crm-textarea {
   resize: vertical;
   min-height: 72px;
+}
+/* Item 16: select e campo de arquivo com a mesma altura dos outros campos (40 px). */
+.crm-select,
+.crm-input[type='file'] {
+  height: var(--crm-campo-altura);
+}
+.crm-input[type='file'] {
+  padding: 0 var(--crm-esp-3) 0 0;
+  line-height: calc(var(--crm-campo-altura) - 2 * var(--crm-borda));
+  overflow: hidden;
+}
+.crm-input[type='file']::file-selector-button {
+  height: 100%;
+  margin-right: var(--crm-esp-3);
+  padding: 0 var(--crm-esp-3);
+  border: 0;
+  border-right: var(--crm-borda) solid var(--crm-superficie-borda);
+  background: var(--crm-superficie-pagina);
+  color: var(--crm-texto-principal);
+  font: inherit;
+  font-weight: var(--crm-peso-semibold);
+  cursor: pointer;
 }
 .crm-input:focus,
 .crm-select:focus,
@@ -338,9 +360,9 @@
   background: var(--crm-superficie-pagina);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   border-radius: var(--crm-raio-sm);
-  padding: 10px 12px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   display: grid;
-  gap: 2px;
+  gap: var(--crm-esp-1);
 }
 /* Sombra só em sobreposição (DV-07) */
 .crm-janela-fundo {
@@ -377,7 +399,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--crm-esp-1);
-  padding: 2px var(--crm-esp-2);
+  padding: var(--crm-esp-1) var(--crm-esp-2);
   border-radius: var(--crm-raio-pill);
   font-size: var(--crm-selo-fs);
   font-weight: var(--crm-peso-bold);
@@ -424,7 +446,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--crm-esp-2);
-  padding: 2px 10px;
+  padding: var(--crm-esp-1) var(--crm-esp-2);
   border-radius: var(--crm-raio-pill);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   background: var(--crm-superficie-card);
@@ -444,7 +466,7 @@
 .crm-alerta {
   display: grid;
   gap: var(--crm-esp-1);
-  padding: 12px 14px;
+  padding: var(--crm-esp-3) var(--crm-esp-4);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
   border-left: 3px solid var(--crm-estado-atencao);
   border-radius: var(--crm-raio-sm);
@@ -462,7 +484,7 @@
 }
 .crm-lista li {
   position: relative;
-  padding-left: 22px;
+  padding-left: var(--crm-esp-5);
 }
 .crm-lista li::before {
   content: '';
@@ -488,13 +510,13 @@
   font-weight: var(--crm-peso-semibold);
   color: var(--crm-texto-secundario);
   background: var(--crm-superficie-cabecalho-tabela);
-  padding: 6px var(--crm-esp-2);
+  padding: var(--crm-esp-2);
   border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
   white-space: nowrap;
 }
 .crm-tabela td {
   text-align: right;
-  padding: 7px var(--crm-esp-2);
+  padding: var(--crm-esp-2);
   border-bottom: var(--crm-borda) solid var(--crm-superficie-borda);
   white-space: nowrap;
 }
@@ -567,7 +589,7 @@
 .crm-celular__balao {
   align-self: flex-start;
   max-width: 92%;
-  padding: 10px 12px;
+  padding: var(--crm-esp-2) var(--crm-esp-3);
   border-radius: var(--crm-raio-md);
   background: var(--crm-superficie-card);
   border: var(--crm-borda) solid var(--crm-superficie-borda);
@@ -581,4 +603,213 @@
   font-size: var(--crm-fs-pequeno);
   color: var(--crm-texto-secundario);
   text-align: right;
+}
+
+/* ---------- 13. Estado vazio, progresso e distribuição (Fase 1c) ---------- */
+/* Vazio: ícone de traço + frase + ação (nunca imagem decorativa nas telas de trabalho). */
+.crm-vazio {
+  display: grid;
+  justify-items: start;
+  gap: var(--crm-esp-3);
+}
+.crm-vazio__icone {
+  color: var(--crm-texto-secundario);
+  flex: none;
+}
+.crm-vazio--compacto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--crm-esp-3);
+  padding: var(--crm-esp-3) 0;
+}
+.crm-icone-texto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--crm-esp-2);
+}
+.crm-progresso {
+  height: var(--crm-esp-2);
+  border-radius: var(--crm-raio-pill);
+  background: var(--crm-superficie-pagina);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  overflow: hidden;
+}
+.crm-progresso__barra {
+  height: 100%;
+  background: var(--crm-acao-fundo);
+  transition: width var(--crm-transicao);
+}
+.crm-barras {
+  display: grid;
+  gap: var(--crm-esp-2);
+}
+.crm-barras__linha {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--crm-esp-3);
+  font-size: var(--crm-fs-pequeno);
+}
+.crm-barras__trilho {
+  height: var(--crm-esp-3);
+  border-radius: var(--crm-raio-xs);
+  background: var(--crm-superficie-pagina);
+}
+.crm-barras__valor {
+  height: 100%;
+  border-radius: var(--crm-raio-xs);
+  background: var(--crm-acao-fundo);
+}
+
+/* ---------- Correções 1c + Kolmeya ---------- */
+/* Item 11: botão sem a seta automática (Voltar, Cancelar). */
+.crm-btn--sem-seta::after {
+  content: none;
+}
+/* Item 18: texto longo quebra dentro da célula em vez de criar rolagem horizontal. */
+.crm-texto-quebra {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* Item 27: passos do assistente. */
+.crm-passos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--crm-esp-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.crm-passo {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--crm-esp-2);
+  min-height: var(--crm-botao-altura);
+  padding: 0 var(--crm-esp-3);
+  border: var(--crm-borda) solid var(--crm-superficie-borda);
+  border-radius: var(--crm-raio-sm);
+  background: var(--crm-superficie-card);
+  color: var(--crm-texto-secundario);
+  font-weight: var(--crm-peso-semibold);
+  cursor: pointer;
+}
+.crm-passo[aria-current='step'] {
+  border-color: var(--crm-acao-fundo);
+  background: var(--crm-acao-suave);
+  color: var(--crm-texto-principal);
+}
+.crm-passo:focus-visible {
+  box-shadow: var(--crm-acao-foco);
+}
+.crm-passo__num {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--crm-raio-sm);
+  background: var(--crm-superficie-pagina);
+  color: var(--crm-texto-principal);
+  font-size: var(--crm-fs-pequeno);
+}
+.crm-passo[aria-current='step'] .crm-passo__num {
+  background: var(--crm-acao-fundo);
+  color: var(--crm-acao-texto);
+}
+/* Resumo em pares rótulo/valor (conferir, ficha). */
+.crm-resumo {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: var(--crm-esp-2) var(--crm-esp-4);
+  margin: 0;
+}
+.crm-resumo dt {
+  color: var(--crm-texto-secundario);
+  font-size: var(--crm-fs-pequeno);
+}
+.crm-resumo dd {
+  margin: 0;
+  font-weight: var(--crm-peso-semibold);
+  overflow-wrap: anywhere;
+}
+/* Item 29: barra na cor neutra de ação (nunca a cor do credor, DV-08). */
+.crm-barra {
+  height: 6px;
+  margin-top: var(--crm-esp-1);
+  background: var(--crm-superficie-pagina);
+  border-radius: var(--crm-raio-xs);
+  overflow: hidden;
+  max-width: 160px;
+}
+.crm-barra > span {
+  display: block;
+  height: 100%;
+  background: var(--crm-acao-fundo);
+}
+/* Item 12: menu em grupos. */
+.crm-menu-grupos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--crm-esp-2) var(--crm-esp-5);
+}
+.crm-menu-grupo {
+  display: grid;
+  gap: var(--crm-esp-1);
+}
+.crm-menu-grupo__titulo {
+  font-size: var(--crm-fs-pequeno);
+  color: var(--crm-texto-secundario);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.crm-menu-grupo__itens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--crm-esp-1) var(--crm-esp-3);
+}
+/* Item 26: ficha de disparo impressa ("Salvar em PDF"). */
+.crm-ficha-passos {
+  display: grid;
+  gap: var(--crm-esp-2);
+  margin: 0;
+  padding-left: var(--crm-esp-5);
+}
+@media print {
+  .crm-nao-imprimir,
+  header,
+  nav {
+    display: none !important;
+  }
+  .crm-app,
+  body {
+    background: var(--crm-neutro-branco);
+  }
+  .crm-secao,
+  .crm-card {
+    break-inside: avoid;
+    border-color: var(--crm-texto-secundario);
+  }
+  .crm-ficha a {
+    text-decoration: none;
+    color: var(--crm-texto-principal);
+  }
+}
+
+/* Painel lateral (gerar texto sem sair do assistente). Usa <dialog>: foco preso e Esc de graça. */
+.crm-painel-lateral {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(560px, 100vw);
+  overflow-y: auto;
+  border: 0;
+  border-left: var(--crm-borda) solid var(--crm-superficie-borda);
+  padding: var(--crm-esp-5);
+  background: var(--crm-superficie-pagina);
+  color: var(--crm-texto-principal);
+  box-shadow: var(--crm-elevacao-sobreposicao);
+}
+.crm-painel-lateral::backdrop {
+  background: color-mix(in srgb, var(--crm-neutro-tinta) 45%, transparent);
 }

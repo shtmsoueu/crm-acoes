@@ -1,8 +1,17 @@
-import type { Objetivo } from '@crm/contracts';
+import { TOM_FASE, type Fase, type Objetivo } from '@crm/contracts';
 import type { LlmProvider, PedidoLlm, RespostaLlm } from './llm';
 import type { ContextoGeracao } from './prompt';
 
 const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Abertura curta que marca o tom da fase (TOM_FASE). Vazia nas fases em que o texto-base já tem o tom. */
+export const ABERTURA_FASE: Readonly<Record<Fase, string>> = Object.freeze({
+  antecipacao: 'Lembrete: ',
+  preventivo: '',
+  atraso: '',
+  ultimo_aviso: 'Ultimo aviso. ',
+  pos_quebra: 'Recomece: ',
+});
 
 function textos(ctx: ContextoGeracao): { texto: string; intencao: string }[] {
   const c = ctx.credor;
@@ -48,7 +57,12 @@ function textos(ctx: ContextoGeracao): { texto: string; intencao: string }[] {
     ],
   };
 
-  const base = porObjetivo[ctx.objetivo].map((texto) => ({ texto, intencao: `modelo fake (${ctx.objetivo})` }));
+  const abertura = ctx.fase ? ABERTURA_FASE[ctx.fase] : '';
+  const comAbertura = (t: string) => abertura + t;
+  const base = porObjetivo[ctx.objetivo].map((texto) => ({
+    texto: comAbertura(texto),
+    intencao: `modelo fake (${ctx.objetivo}; tom: ${ctx.fase ? TOM_FASE[ctx.fase] : 'ativo'})`,
+  }));
   // Uma variação comprida de propósito: mostra o validador barrando por código (ACIMA DO LIMITE).
   const longa = {
     texto: `${base[0]!.texto.replace(` ${fim}`, '')} Procure a ${c} pelos canais oficiais e confira todas as condicoes antes de pagar. ${fim}`,

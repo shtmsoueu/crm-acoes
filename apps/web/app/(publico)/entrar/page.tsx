@@ -9,7 +9,7 @@ import { api, ErroHttp } from '@/lib/api';
 /** Só aceita voltar para um caminho interno (evita redirecionamento aberto). */
 function destino(): string {
   const v = new URLSearchParams(window.location.search).get('volta');
-  return v && v.startsWith('/') && !v.startsWith('//') ? v : '/segmentos';
+  return v && v.startsWith('/') && !v.startsWith('//') ? v : '/acoes';
 }
 
 export default function Entrar() {

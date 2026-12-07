@@ -1,5 +1,6 @@
 'use client';
 // Doc 03: Brand Kits do tenant e dos credores. A cor do credor aparece só no chip (DV-08).
+import { Palette } from 'lucide-react';
 import { ROTULO_STATUS_MARCA } from '@crm/contracts';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -31,7 +32,7 @@ function NovoKit({ aoCriar }: { aoCriar: (id: string) => void }) {
   }
 
   return (
-    <form onSubmit={criar} className="crm-card grid gap-3 md:grid-cols-[1fr_200px_auto] items-end">
+    <form id="novo-kit" onSubmit={criar} className="crm-card grid gap-3 md:grid-cols-[1fr_200px_auto] items-end">
       <Entrada rotulo="Nome do novo Brand Kit" value={nome} onChange={(e) => setNome(e.target.value)} required minLength={2} placeholder="Ex.: Loja Exemplo" />
       <Selecao rotulo="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as 'credor' | 'tenant')}>
         <option value="credor">Credor</option>
@@ -67,7 +68,24 @@ export default function PaginaMarcas() {
         <input type="checkbox" checked={arquivados} onChange={(e) => setArquivados(e.target.checked)} /> Mostrar arquivados
       </label>
 
-      <Estados carga={carga} vazio={<Vazio titulo="Nenhum Brand Kit">Crie o primeiro acima.</Vazio>}>
+      <Estados
+        carga={carga}
+        vazio={
+          <Vazio
+            icone={Palette}
+            titulo="Nenhum Brand Kit"
+            acao={
+              podeEditar ? (
+                <a href="#novo-kit" className="crm-btn crm-btn--sec">
+                  Criar Brand Kit
+                </a>
+              ) : null
+            }
+          >
+            {podeEditar ? 'Cadastre o kit do credor com autorização de marca para liberar a exportação.' : 'Peça a um Owner ou Admin para cadastrar os Brand Kits.'}
+          </Vazio>
+        }
+      >
         {(kits) => (
           <>
             {kits.some((k) => k.statusMarca !== 'confirmado') && (

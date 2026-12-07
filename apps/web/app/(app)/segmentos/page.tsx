@@ -1,4 +1,5 @@
 'use client';
+import { Users } from 'lucide-react';
 import Link from 'next/link';
 import { Cabecalho } from '@/app/_ui/cabecalho';
 import { Estados, useCarga, Vazio } from '@/app/_ui/estados';
@@ -22,7 +23,7 @@ export default function Segmentos() {
   const carga = useCarga(() => api<ItemSegmento[]>('/segmentos'), []);
   return (
     <>
-      <Cabecalho sobrelinha="Público" titulo="Segmentos" destaque="de leads">
+      <Cabecalho sobrelinha="Público" titulo="Segmentos" destaque="de clientes">
         {podeCriar && (
           <Link href="/segmentos/novo" className="crm-btn">
             Novo segmento
@@ -33,10 +34,20 @@ export default function Segmentos() {
         <Estados
           carga={carga}
           vazio={
-            <Vazio titulo="Nenhum segmento ainda">
+            <Vazio
+              icone={Users}
+              titulo="Nenhum segmento ainda"
+              acao={
+                podeCriar ? (
+                  <Link href="/segmentos/novo" className="crm-btn">
+                    Novo segmento
+                  </Link>
+                ) : null
+              }
+            >
               {podeCriar ? (
                 <>
-                  Cadastre uma <Link className="crm-link" href="/conexoes">conexão</Link> e crie o primeiro segmento.
+                  O segmento define o público da ação a partir de uma <Link className="crm-link" href="/conexoes">conexão ou arquivo</Link>.
                 </>
               ) : (
                 'Quando um Analista criar segmentos, eles aparecem aqui.'
@@ -52,7 +63,7 @@ export default function Segmentos() {
                     <th scope="col">Segmento</th>
                     <th scope="col">Fonte</th>
                     <th scope="col">Versão</th>
-                    <th scope="col">Snapshots</th>
+                    <th scope="col">Retratos</th>
                     <th scope="col">Atualizado</th>
                   </tr>
                 </thead>

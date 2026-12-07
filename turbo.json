@@ -9,6 +9,7 @@
     "REDIS_URL",
     "API_URL",
     "PORT",
+    "HOST",
     "CI",
     "NODE_ENV",
     "JWT_SEGREDO",
@@ -28,7 +29,8 @@
     "TEST_PG",
     "LLM_PROVEDOR",
     "LLM_MODELO",
-    "ANTHROPIC_API_KEY"
+    "ANTHROPIC_API_KEY",
+    "MAILING_DIAS_ARQUIVO"
   ],
   "tasks": {
     "build": {

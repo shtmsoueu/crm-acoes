@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { JanelaDisparo } from './acoes';
 
 // ---------------------------------------------------------------------------
 // Brand Kits (doc 03 §3 e §6.1; DC-02, DC-03, DF-03, DF-04, DT-06)
@@ -43,6 +44,28 @@ export const Dominio = z
   .toLowerCase()
   .regex(/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/, 'Informe só o domínio, sem http:// e sem caminho.');
 
+/** Domínio igual a um permitido ou subdomínio dele (negocie.serasa.com.br vale para serasa.com.br). */
+export function dominioPermitido(dominio: string, permitidos: readonly string[]): boolean {
+  const d = dominio.toLowerCase().replace(/\.$/, '');
+  return permitidos.some((p) => d === p.toLowerCase() || d.endsWith(`.${p.toLowerCase()}`));
+}
+
+/** Domínio de uma URL (https://a.b.com/x → a.b.com); null se não for URL http(s). */
+export function dominioDaUrl(url: string): string | null {
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Link (ou URL mesclada) dentro dos domínios oficiais do Brand Kit. Sem domínio cadastrado = fora. */
+export function linkNoDominioOficial(url: string, permitidos: readonly string[]): boolean {
+  const d = dominioDaUrl(url);
+  return d !== null && permitidos.length > 0 && dominioPermitido(d, permitidos);
+}
+
 export const BrandKitEntrada = z.object({
   tipo: TipoBrandKit,
   nome: z.string().trim().min(2).max(80),
@@ -58,6 +81,16 @@ export const BrandKitEntrada = z.object({
   raioBloco: z.union([z.literal(16), z.literal(24), z.literal(32)]).default(24),
   statusMarca: StatusMarca.default('a_confirmar'),
   observacao: opcional(500),
+  /** DF-07: janela de disparo do credor. Vazia = sem restrição cadastrada. */
+  janelaDisparo: JanelaDisparo.default([]),
+  /** Prefixo da carteira no Cod_Modelo (S-ATR-04): 1 a 3 letras, único no tenant. Só para credor. */
+  prefixoCodigo: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{1,3}$/, 'Use de 1 a 3 letras, sem acento (ex.: S, AR, TW).')
+    .nullish()
+    .transform((v) => v || null),
 });
 export type BrandKitEntrada = z.input<typeof BrandKitEntrada>;
 export type BrandKitDados = z.output<typeof BrandKitEntrada>;

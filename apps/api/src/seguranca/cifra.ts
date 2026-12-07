@@ -48,6 +48,20 @@ export class Cifra {
   hashDocumento(tenantId: string, tipo: 'documento' | 'telefone' | 'email', valor: string): Buffer {
     return createHmac('sha256', this.chaveHash).update(`${tenantId}\u0000${tipo}\u0000${valor}`).digest();
   }
+
+  /** Chave própria das URLs assinadas, derivada da chave de cifra (trocar a cifra invalida os links). */
+  private get chaveUrl(): Buffer {
+    return createHmac('sha256', this.chave).update('crm:url-assinada:v1').digest();
+  }
+
+  /** Assinatura HMAC-SHA256 (base64url) de uma URL de download. */
+  assinarUrl(conteudo: string): string {
+    return createHmac('sha256', this.chaveUrl).update(conteudo).digest('base64url');
+  }
+
+  conferirUrl(conteudo: string, assinatura: string): boolean {
+    return iguaisTempoConstante(Buffer.from(this.assinarUrl(conteudo)), Buffer.from(assinatura));
+  }
 }
 
 /** Token aleatório para links e refresh (256 bits, base64url). */

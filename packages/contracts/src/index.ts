@@ -3,5 +3,7 @@ export * from './dados';
 export * from './documentos';
 export * from './health';
 export * from './papeis';
+export * from './tipo-acao';
 export * from './fraseologia';
 export * from './marcas';
+export * from './acoes';

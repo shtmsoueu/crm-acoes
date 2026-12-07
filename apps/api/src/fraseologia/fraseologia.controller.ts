@@ -1,5 +1,28 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { AprovarFraseologia, EditarFraseologia, Fase, GerarFraseologia, NovaFraseologia, Objetivo, ReprovarFraseologia, StatusFraseologia, ValidarFraseologia } from '@crm/contracts';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  AprovarFraseologia,
+  EditarFraseologia,
+  Fase,
+  GerarFraseologia,
+  NovaFraseologia,
+  Objetivo,
+  ReprovarFraseologia,
+  StatusFraseologia,
+  SugerirCodigo,
+  TipoAcao,
+  ValidarFraseologia,
+} from '@crm/contracts';
 import { z } from 'zod';
 import { Ip, Requer, Sessao, ValidacaoZod, type SessaoAtual } from '../comum/http.js';
 import { FraseologiaService } from './fraseologia.service.js';
@@ -7,12 +30,17 @@ import { FraseologiaService } from './fraseologia.service.js';
 const uuid = new ParseUUIDPipe();
 const Filtros = z.object({
   brandKitId: z.uuid().optional(),
+  tipo: TipoAcao.optional(),
   objetivo: Objetivo.optional(),
   status: StatusFraseologia.optional(),
   fase: Fase.optional(),
   busca: z.string().trim().max(80).optional(),
+  /** 1 = última versão aprovada de cada código (escolha de texto na Ação). */
+  vigentes: z
+    .enum(['0', '1'])
+    .optional()
+    .transform((v) => v === '1'),
 });
-const FaseQuery = z.object({ fase: Fase });
 
 @Controller('v1/fraseologias')
 export class FraseologiaController {
@@ -21,21 +49,28 @@ export class FraseologiaController {
   @Post('gerar')
   @Requer('criar_acao')
   @HttpCode(200)
-  gerar(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(GerarFraseologia)) d: z.output<typeof GerarFraseologia>, @Ip() ip: string | null) {
+  gerar(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(GerarFraseologia)) d: z.output<typeof GerarFraseologia>,
+    @Ip() ip: string | null,
+  ) {
     return this.fraseologia.gerar(s, d, ip);
   }
 
   @Post('validar')
   @Requer('ver')
   @HttpCode(200)
-  validar(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(ValidarFraseologia)) d: z.output<typeof ValidarFraseologia>) {
+  validar(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(ValidarFraseologia)) d: z.output<typeof ValidarFraseologia>,
+  ) {
     return this.fraseologia.validar(s, d);
   }
 
   @Get('codigo-sugerido')
   @Requer('criar_acao')
-  codigo(@Sessao() s: SessaoAtual, @Query(new ValidacaoZod(FaseQuery)) q: z.output<typeof FaseQuery>) {
-    return this.fraseologia.sugerirCodigo(s, q.fase);
+  codigo(@Sessao() s: SessaoAtual, @Query(new ValidacaoZod(SugerirCodigo)) q: z.output<typeof SugerirCodigo>) {
+    return this.fraseologia.sugerirCodigo(s, q.etapa ?? q.objetivo!, q.brandKitId ?? null);
   }
 
   @Get()
@@ -47,7 +82,11 @@ export class FraseologiaController {
   @Post()
   @Requer('criar_acao')
   @HttpCode(201)
-  criar(@Sessao() s: SessaoAtual, @Body(new ValidacaoZod(NovaFraseologia)) d: z.output<typeof NovaFraseologia>, @Ip() ip: string | null) {
+  criar(
+    @Sessao() s: SessaoAtual,
+    @Body(new ValidacaoZod(NovaFraseologia)) d: z.output<typeof NovaFraseologia>,
+    @Ip() ip: string | null,
+  ) {
     return this.fraseologia.criar(s, d, ip);
   }
 
@@ -59,7 +98,12 @@ export class FraseologiaController {
 
   @Put(':id')
   @Requer('criar_acao')
-  editar(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(EditarFraseologia)) d: z.output<typeof EditarFraseologia>, @Ip() ip: string | null) {
+  editar(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(EditarFraseologia)) d: z.output<typeof EditarFraseologia>,
+    @Ip() ip: string | null,
+  ) {
     return this.fraseologia.editar(s, id, d.texto, ip);
   }
 
@@ -73,14 +117,24 @@ export class FraseologiaController {
   @Post(':id/aprovar')
   @Requer('aprovar')
   @HttpCode(200)
-  aprovar(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(AprovarFraseologia)) d: z.output<typeof AprovarFraseologia>, @Ip() ip: string | null) {
+  aprovar(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(AprovarFraseologia)) d: z.output<typeof AprovarFraseologia>,
+    @Ip() ip: string | null,
+  ) {
     return this.fraseologia.aprovar(s, id, d.justificativa, ip);
   }
 
   @Post(':id/reprovar')
   @Requer('aprovar')
   @HttpCode(200)
-  reprovar(@Sessao() s: SessaoAtual, @Param('id', uuid) id: string, @Body(new ValidacaoZod(ReprovarFraseologia)) d: z.output<typeof ReprovarFraseologia>, @Ip() ip: string | null) {
+  reprovar(
+    @Sessao() s: SessaoAtual,
+    @Param('id', uuid) id: string,
+    @Body(new ValidacaoZod(ReprovarFraseologia)) d: z.output<typeof ReprovarFraseologia>,
+    @Ip() ip: string | null,
+  ) {
     return this.fraseologia.reprovar(s, id, d.comentario, ip);
   }
 }

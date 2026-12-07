@@ -48,7 +48,7 @@ export const ROTULO_CAMPO: Record<CampoEscalar, string> = {
   valor_divida: 'Valor da dívida',
   valor_proposta: 'Valor da proposta',
   link_negociacao: 'Link de negociação',
-  banco_origem: 'Banco de origem (DF-08)',
+  banco_origem: 'Banco de origem',
 };
 
 export const ROTULO_FLAG: Record<FlagLead, string> = {
@@ -67,3 +67,9 @@ export const dataHora = (v: string | null | undefined) =>
 export const numero = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('pt-BR'));
 
 export const moeda = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+
+/** Preço por SMS: 3 casas (R$ 0,047) para a conta bater; a 4ª aparece quando o cadastro a usa. */
+export const precoUnitario = (n: number | null | undefined) =>
+  n == null
+    ? '—'
+    : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 3, maximumFractionDigits: 4 });

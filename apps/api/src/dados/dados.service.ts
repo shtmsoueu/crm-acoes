@@ -15,7 +15,14 @@ import {
   type ResultadoTesteConexao,
   type ValoresParametros,
 } from '@crm/contracts';
-import { executarPipeline, mascararLead, normalizarEmail, normalizarTelefoneBr, validarMapeamento, type MapeamentoBancoOrigem } from '@crm/leads';
+import {
+  executarPipeline,
+  mascararLead,
+  normalizarEmail,
+  normalizarTelefoneBr,
+  validarMapeamento,
+  type MapeamentoBancoOrigem,
+} from '@crm/leads';
 import { prepararConsulta, validarSql } from '@crm/sql-guard';
 import type pg from 'pg';
 import { auditar } from '../auditoria/auditoria.js';
@@ -34,6 +41,10 @@ import { ConectorSqlServer } from './conectores/sqlserver.js';
 
 const TAMANHO_AMOSTRA = 20;
 
+/** Progresso de um job (0–100) com a etapa em português para a tela. */
+export type Progresso = (percentual: number, etapa: string) => Promise<void>;
+const semProgresso: Progresso = async () => undefined;
+
 interface LinhaConexao {
   id: string;
   nome: string;
@@ -46,6 +57,7 @@ interface LinhaConexao {
   ultimo_teste_em: Date | null;
   colunas: string[] | null;
   linhas: number | null;
+  modelo_mapeamento: unknown;
   criado_em: Date;
 }
 
@@ -58,15 +70,21 @@ const publica = (c: LinhaConexao): ConexaoPublica => ({
   ultimoTesteEm: c.ultimo_teste_em?.toISOString() ?? null,
   colunas: c.colunas,
   linhas: c.linhas,
+  modeloMapeamento: c.modelo_mapeamento ?? null,
   criadoEm: c.criado_em.toISOString(),
 });
 
-const COLUNAS_CONEXAO = 'id, nome, tipo, descricao, credenciais_cifradas, arquivo_chave, arquivo_meta, status, ultimo_teste_em, colunas, linhas, criado_em';
+const COLUNAS_CONEXAO =
+  'id, nome, tipo, descricao, credenciais_cifradas, arquivo_chave, arquivo_meta, status, ultimo_teste_em, colunas, linhas, modelo_mapeamento, criado_em';
 
-const naoEncontrado = (o: string) => new ErroApi(HttpStatus.NOT_FOUND, 'nao_encontrado', `${o} não encontrado.`);
+const naoEncontrado = (o: string) =>
+  new ErroApi(HttpStatus.NOT_FOUND, 'nao_encontrado', `${o} não encontrado.`);
 
 function erroConexaoApi(e: ErroConexao): ErroApi {
-  const status = e.categoria === 'consulta' || e.categoria === 'bloqueado' ? HttpStatus.UNPROCESSABLE_ENTITY : HttpStatus.BAD_GATEWAY;
+  const status =
+    e.categoria === 'consulta' || e.categoria === 'bloqueado'
+      ? HttpStatus.UNPROCESSABLE_ENTITY
+      : HttpStatus.BAD_GATEWAY;
   return new ErroApi(status, `conexao_${e.categoria}`, e.message);
 }
 
@@ -96,13 +114,18 @@ export class DadosService {
 
   async listarConexoes(s: SessaoAtual): Promise<ConexaoPublica[]> {
     return this.banco.comTenant(s.tenantId, async (c) => {
-      const { rows } = await c.query<LinhaConexao>(`SELECT ${COLUNAS_CONEXAO} FROM data_sources WHERE ativo ORDER BY nome`);
+      const { rows } = await c.query<LinhaConexao>(
+        `SELECT ${COLUNAS_CONEXAO} FROM data_sources WHERE ativo ORDER BY nome`,
+      );
       return rows.map(publica);
     });
   }
 
   private async carregarConexao(c: pg.PoolClient, id: string): Promise<LinhaConexao> {
-    const { rows } = await c.query<LinhaConexao>(`SELECT ${COLUNAS_CONEXAO} FROM data_sources WHERE id = $1 AND ativo`, [id]);
+    const { rows } = await c.query<LinhaConexao>(
+      `SELECT ${COLUNAS_CONEXAO} FROM data_sources WHERE id = $1 AND ativo`,
+      [id],
+    );
     if (!rows[0]) throw naoEncontrado('Conexão');
     return rows[0];
   }
@@ -116,7 +139,9 @@ export class DadosService {
       }));
     }
     const cred = this.cifra.decifrarJson<CredenciaisBd>(tenantId, cx.credenciais_cifradas!);
-    return cx.tipo === 'postgresql' ? new ConectorPostgres(cred, opcoes) : new ConectorSqlServer(cred, opcoes);
+    return cx.tipo === 'postgresql'
+      ? new ConectorPostgres(cred, opcoes)
+      : new ConectorSqlServer(cred, opcoes);
   }
 
   async criarConexao(s: SessaoAtual, dados: ConexaoBdEntrada, ip: string | null): Promise<ConexaoPublica> {
@@ -125,20 +150,50 @@ export class DadosService {
       const { rows } = await c.query<LinhaConexao>(
         `INSERT INTO data_sources (tenant_id, nome, tipo, descricao, credenciais_cifradas, criado_por)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${COLUNAS_CONEXAO}`,
-        [s.tenantId, nome, tipo, `${cred.host}:${cred.porta}/${cred.banco}`, this.cifra.cifrarJson(s.tenantId, cred), s.usuarioId],
+        [
+          s.tenantId,
+          nome,
+          tipo,
+          `${cred.host}:${cred.porta}/${cred.banco}`,
+          this.cifra.cifrarJson(s.tenantId, cred),
+          s.usuarioId,
+        ],
       );
       const cx = rows[0]!;
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'conexao.criada', entidade: 'data_source', entidadeId: cx.id, ip, metadados: { tipo, descricao: cx.descricao } });
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'conexao.criada',
+        entidade: 'data_source',
+        entidadeId: cx.id,
+        ip,
+        metadados: { tipo, descricao: cx.descricao },
+      });
       return publica(cx);
     });
   }
 
   /** Atualização: senha em branco mantém a atual (nunca devolvida ao frontend). */
-  async atualizarConexao(s: SessaoAtual, id: string, dados: Omit<ConexaoBdEntrada, 'senha'> & { senha?: string }, ip: string | null): Promise<ConexaoPublica> {
+  async atualizarConexao(
+    s: SessaoAtual,
+    id: string,
+    dados: Omit<ConexaoBdEntrada, 'senha'> & { senha?: string },
+    ip: string | null,
+  ): Promise<ConexaoPublica> {
     return this.banco.comTenant(s.tenantId, async (c) => {
       const atual = await this.carregarConexao(c, id);
-      if (atual.tipo === 'arquivo') throw new ErroApi(HttpStatus.BAD_REQUEST, 'tipo_invalido', 'Conexões de arquivo não têm credenciais. Envie um novo arquivo.');
-      if (atual.tipo !== dados.tipo) throw new ErroApi(HttpStatus.BAD_REQUEST, 'tipo_invalido', 'Não é possível trocar o tipo do banco de uma conexão.');
+      if (atual.tipo === 'arquivo')
+        throw new ErroApi(
+          HttpStatus.BAD_REQUEST,
+          'tipo_invalido',
+          'Conexões de arquivo não têm credenciais. Envie um novo arquivo.',
+        );
+      if (atual.tipo !== dados.tipo)
+        throw new ErroApi(
+          HttpStatus.BAD_REQUEST,
+          'tipo_invalido',
+          'Não é possível trocar o tipo do banco de uma conexão.',
+        );
       const antiga = this.cifra.decifrarJson<CredenciaisBd>(s.tenantId, atual.credenciais_cifradas!);
       const { nome, tipo: _t, senha, ...resto } = dados;
       const cred: CredenciaisBd = { ...resto, senha: senha || antiga.senha };
@@ -160,7 +215,12 @@ export class DadosService {
     });
   }
 
-  async enviarArquivo(s: SessaoAtual, nome: string, arquivo: { buffer: Buffer; originalname: string }, ip: string | null): Promise<ConexaoPublica> {
+  async enviarArquivo(
+    s: SessaoAtual,
+    nome: string,
+    arquivo: { buffer: Buffer; originalname: string },
+    ip: string | null,
+  ): Promise<ConexaoPublica> {
     let lido;
     try {
       lido = await lerArquivo(arquivo.buffer, arquivo.originalname);
@@ -168,7 +228,12 @@ export class DadosService {
       if (erro instanceof ErroConexao) throw erroConexaoApi(erro);
       throw erro;
     }
-    if (lido.colunas.length === 0 || lido.linhas.length === 0) throw new ErroApi(HttpStatus.UNPROCESSABLE_ENTITY, 'arquivo_vazio', 'O arquivo não tem linhas de dados.');
+    if (lido.colunas.length === 0 || lido.linhas.length === 0)
+      throw new ErroApi(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'arquivo_vazio',
+        'O arquivo não tem linhas de dados.',
+      );
     const chave = `${randomUUID()}.bin`;
     await this.armazenamento.gravar(s.tenantId, chave, arquivo.buffer);
     try {
@@ -176,7 +241,16 @@ export class DadosService {
         const { rows } = await c.query<LinhaConexao>(
           `INSERT INTO data_sources (tenant_id, nome, tipo, descricao, arquivo_chave, arquivo_meta, status, ultimo_teste_em, colunas, linhas, criado_por)
            VALUES ($1, $2, 'arquivo', $3, $4, $5, 'ok', now(), $6, $7, $8) RETURNING ${COLUNAS_CONEXAO}`,
-          [s.tenantId, nome, lido.meta.nomeOriginal, chave, JSON.stringify(lido.meta), JSON.stringify(lido.colunas), lido.linhas.length, s.usuarioId],
+          [
+            s.tenantId,
+            nome,
+            lido.meta.nomeOriginal,
+            chave,
+            JSON.stringify(lido.meta),
+            JSON.stringify(lido.colunas),
+            lido.linhas.length,
+            s.usuarioId,
+          ],
         );
         await auditar(c, {
           tenantId: s.tenantId,
@@ -185,7 +259,11 @@ export class DadosService {
           entidade: 'data_source',
           entidadeId: rows[0]!.id,
           ip,
-          metadados: { ...lido.meta, linhas: lido.linhas.length, sha256: createHash('sha256').update(arquivo.buffer).digest('hex') },
+          metadados: {
+            ...lido.meta,
+            linhas: lido.linhas.length,
+            sha256: createHash('sha256').update(arquivo.buffer).digest('hex'),
+          },
         });
         return publica(rows[0]!);
       });
@@ -199,7 +277,10 @@ export class DadosService {
     const cx = await this.banco.comTenant(s.tenantId, (c) => this.carregarConexao(c, id));
     const resultado = await this.conector(s.tenantId, cx).testar();
     await this.banco.comTenant(s.tenantId, async (c) => {
-      await c.query("UPDATE data_sources SET status = $2, ultimo_teste_em = now() WHERE id = $1", [id, resultado.ok ? 'ok' : 'erro']);
+      await c.query('UPDATE data_sources SET status = $2, ultimo_teste_em = now() WHERE id = $1', [
+        id,
+        resultado.ok ? 'ok' : 'erro',
+      ]);
       await auditar(c, {
         tenantId: s.tenantId,
         usuarioId: s.usuarioId,
@@ -223,7 +304,14 @@ export class DadosService {
           WHERE id = $1`,
         [id, this.cifra.cifrarJson(s.tenantId, {})],
       );
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'conexao.removida', entidade: 'data_source', entidadeId: id, ip });
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'conexao.removida',
+        entidade: 'data_source',
+        entidadeId: id,
+        ip,
+      });
       return cx.arquivo_chave;
     });
     if (chave) await this.armazenamento.remover(s.tenantId, chave);
@@ -241,22 +329,61 @@ export class DadosService {
       if (d.sql) erros.push({ campo: 'definicao.sql', mensagem: 'Conexões de arquivo não usam SQL.' });
       colunas = cx.colunas ?? [];
     } else {
-      if (!d.sql) throw new ErroApi(HttpStatus.BAD_REQUEST, 'sql_obrigatorio', 'Escreva a consulta SQL do segmento.', [{ campo: 'definicao.sql', mensagem: 'Obrigatório' }]);
+      if (!d.sql)
+        throw new ErroApi(HttpStatus.BAD_REQUEST, 'sql_obrigatorio', 'Escreva a consulta SQL do segmento.', [
+          { campo: 'definicao.sql', mensagem: 'Obrigatório' },
+        ]);
       const v = validarSql(d.sql, cx.tipo as Dialeto);
-      if (!v.ok) throw new ErroApi(HttpStatus.BAD_REQUEST, 'sql_invalido', 'O SQL não passou na validação.', v.erros.map((e) => ({ campo: 'definicao.sql', mensagem: e.mensagem, codigo: e.codigo })));
+      if (!v.ok)
+        throw new ErroApi(
+          HttpStatus.BAD_REQUEST,
+          'sql_invalido',
+          'O SQL não passou na validação.',
+          v.erros.map((e) => ({ campo: 'definicao.sql', mensagem: e.mensagem, codigo: e.codigo })),
+        );
       const declarados = new Set(d.parametros.map((p) => p.nome));
-      for (const p of v.parametros) if (!declarados.has(p)) erros.push({ campo: 'definicao.parametros', mensagem: `Declare o parâmetro :${p}.` });
+      for (const p of v.parametros)
+        if (!declarados.has(p))
+          erros.push({ campo: 'definicao.parametros', mensagem: `Declare o parâmetro :${p}.` });
       colunas = v.colunas;
     }
-    for (const m of validarMapeamento(colunas, d.mapeamento)) erros.push({ campo: 'definicao.mapeamento', mensagem: m });
-    if (erros.length) throw new ErroApi(HttpStatus.BAD_REQUEST, 'definicao_invalida', 'A definição do segmento tem problemas.', erros);
+    for (const m of validarMapeamento(colunas, d.mapeamento))
+      erros.push({ campo: 'definicao.mapeamento', mensagem: m });
+    if (erros.length)
+      throw new ErroApi(
+        HttpStatus.BAD_REQUEST,
+        'definicao_invalida',
+        'A definição do segmento tem problemas.',
+        erros,
+      );
   }
 
-  private async inserirVersao(c: pg.PoolClient, s: SessaoAtual, segmentoId: string, numero: number, d: DefinicaoSegmento, comentario: string | null, ip: string | null) {
+  private async inserirVersao(
+    c: pg.PoolClient,
+    s: SessaoAtual,
+    segmentoId: string,
+    numero: number,
+    d: DefinicaoSegmento,
+    comentario: string | null,
+    ip: string | null,
+  ) {
+    // Item 13: o mapeamento vira o modelo da fonte (o próximo segmento da mesma fonte já começa mapeado).
+    await c.query(
+      'UPDATE data_sources SET modelo_mapeamento = $2 WHERE id = (SELECT data_source_id FROM segments WHERE id = $1)',
+      [segmentoId, JSON.stringify(d.mapeamento)],
+    );
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO segment_versions (tenant_id, segment_id, numero, definicao, sql_sha256, comentario, criado_por)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [s.tenantId, segmentoId, numero, JSON.stringify(d), d.sql ? createHash('sha256').update(d.sql).digest('hex') : null, comentario, s.usuarioId],
+      [
+        s.tenantId,
+        segmentoId,
+        numero,
+        JSON.stringify(d),
+        d.sql ? createHash('sha256').update(d.sql).digest('hex') : null,
+        comentario,
+        s.usuarioId,
+      ],
     );
     await auditar(c, {
       tenantId: s.tenantId,
@@ -269,7 +396,11 @@ export class DadosService {
     });
   }
 
-  async criarSegmento(s: SessaoAtual, dados: { nome: string; descricao?: string; conexaoId: string; definicao: DefinicaoSegmento }, ip: string | null) {
+  async criarSegmento(
+    s: SessaoAtual,
+    dados: { nome: string; descricao?: string; conexaoId: string; definicao: DefinicaoSegmento },
+    ip: string | null,
+  ) {
     return this.banco.comTenant(s.tenantId, async (c) => {
       const cx = await this.carregarConexao(c, dados.conexaoId);
       this.validarDefinicao(cx, dados.definicao);
@@ -278,21 +409,42 @@ export class DadosService {
         [s.tenantId, cx.id, dados.nome, dados.descricao ?? null, s.usuarioId],
       );
       const id = rows[0]!.id;
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'segmento.criado', entidade: 'segment', entidadeId: id, ip, metadados: { nome: dados.nome } });
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'segmento.criado',
+        entidade: 'segment',
+        entidadeId: id,
+        ip,
+        metadados: { nome: dados.nome },
+      });
       await this.inserirVersao(c, s, id, 1, dados.definicao, null, ip);
       return this.detalheSegmento(c, id);
     });
   }
 
-  async novaVersao(s: SessaoAtual, id: string, dados: { definicao: DefinicaoSegmento; comentario?: string }, ip: string | null) {
+  async novaVersao(
+    s: SessaoAtual,
+    id: string,
+    dados: { definicao: DefinicaoSegmento; comentario?: string },
+    ip: string | null,
+  ) {
     return this.banco.comTenant(s.tenantId, async (c) => {
-      const seg = (await c.query<{ data_source_id: string; versao_atual: number }>('SELECT data_source_id, versao_atual FROM segments WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const seg = (
+        await c.query<{ data_source_id: string; versao_atual: number }>(
+          'SELECT data_source_id, versao_atual FROM segments WHERE id = $1 FOR UPDATE',
+          [id],
+        )
+      ).rows[0];
       if (!seg) throw naoEncontrado('Segmento');
       const cx = await this.carregarConexao(c, seg.data_source_id);
       this.validarDefinicao(cx, dados.definicao);
       const numero = seg.versao_atual + 1;
       await this.inserirVersao(c, s, id, numero, dados.definicao, dados.comentario ?? null, ip);
-      await c.query('UPDATE segments SET versao_atual = $2, atualizado_em = now() WHERE id = $1', [id, numero]);
+      await c.query('UPDATE segments SET versao_atual = $2, atualizado_em = now() WHERE id = $1', [
+        id,
+        numero,
+      ]);
       return this.detalheSegmento(c, id);
     });
   }
@@ -329,7 +481,14 @@ export class DadosService {
     ).rows;
     return {
       ...seg,
-      versoes: versoes.map((v) => ({ id: v.id, numero: v.numero, definicao: v.definicao, comentario: v.comentario, criadoEm: v.criado_em, criadoPor: v.criado_por_nome })),
+      versoes: versoes.map((v) => ({
+        id: v.id,
+        numero: v.numero,
+        definicao: v.definicao,
+        comentario: v.comentario,
+        criadoEm: v.criado_em,
+        criadoPor: v.criado_por_nome,
+      })),
     };
   }
 
@@ -338,15 +497,40 @@ export class DadosService {
   }
 
   /** Executa a versão (atual ou indicada) e roda o pipeline. Nada é gravado aqui. */
-  private async executar(s: SessaoAtual, segmentoId: string, numero: number | undefined, parametros: ValoresParametros) {
+  private async executar(
+    s: SessaoAtual,
+    segmentoId: string,
+    numero: number | undefined,
+    parametros: ValoresParametros,
+  ) {
     const { versao, cx, bancos, supressoes } = await this.banco.comTenant(s.tenantId, async (c) => {
-      const seg = (await c.query<{ data_source_id: string; versao_atual: number }>('SELECT data_source_id, versao_atual FROM segments WHERE id = $1', [segmentoId])).rows[0];
+      const seg = (
+        await c.query<{ data_source_id: string; versao_atual: number }>(
+          'SELECT data_source_id, versao_atual FROM segments WHERE id = $1',
+          [segmentoId],
+        )
+      ).rows[0];
       if (!seg) throw naoEncontrado('Segmento');
-      const v = (await c.query<LinhaVersao>('SELECT id, numero, definicao FROM segment_versions WHERE segment_id = $1 AND numero = $2', [segmentoId, numero ?? seg.versao_atual])).rows[0];
+      const v = (
+        await c.query<LinhaVersao>(
+          'SELECT id, numero, definicao FROM segment_versions WHERE segment_id = $1 AND numero = $2',
+          [segmentoId, numero ?? seg.versao_atual],
+        )
+      ).rows[0];
       if (!v) throw naoEncontrado('Versão');
-      const bancos = (await c.query<MapeamentoBancoOrigem>('SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem')).rows;
-      const sup = (await c.query<{ tipo: string; valor_hash: Buffer }>('SELECT tipo, valor_hash FROM suppression_list')).rows;
-      const supressoes = { documento: new Set<string>(), telefone: new Set<string>(), email: new Set<string>() };
+      const bancos = (
+        await c.query<MapeamentoBancoOrigem>(
+          'SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem',
+        )
+      ).rows;
+      const sup = (
+        await c.query<{ tipo: string; valor_hash: Buffer }>('SELECT tipo, valor_hash FROM suppression_list')
+      ).rows;
+      const supressoes = {
+        documento: new Set<string>(),
+        telefone: new Set<string>(),
+        email: new Set<string>(),
+      };
       for (const r of sup) supressoes[r.tipo as keyof typeof supressoes].add(r.valor_hash.toString('hex'));
       return { versao: v, cx: await this.carregarConexao(c, seg.data_source_id), bancos, supressoes };
     });
@@ -355,13 +539,23 @@ export class DadosService {
     let consulta = null;
     if (cx.tipo !== 'arquivo') {
       const p = prepararConsulta(d.sql ?? '', cx.tipo as Dialeto, d.parametros, parametros);
-      if (!p.ok) throw new ErroApi(HttpStatus.BAD_REQUEST, 'parametros_invalidos', 'Confira os parâmetros do segmento.', p.erros.map((e) => ({ campo: 'parametros', mensagem: e.mensagem })));
+      if (!p.ok)
+        throw new ErroApi(
+          HttpStatus.BAD_REQUEST,
+          'parametros_invalidos',
+          'Confira os parâmetros do segmento.',
+          p.erros.map((e) => ({ campo: 'parametros', mensagem: e.mensagem })),
+        );
       consulta = p;
     }
     const limites = await this.limites.obter(s.tenantId);
-    const hash = (tipo: 'documento' | 'telefone' | 'email') => (v: string) => supressoes[tipo].has(this.cifra.hashDocumento(s.tenantId, tipo, v).toString('hex'));
+    const hash = (tipo: 'documento' | 'telefone' | 'email') => (v: string) =>
+      supressoes[tipo].has(this.cifra.hashDocumento(s.tenantId, tipo, v).toString('hex'));
     try {
-      const extracao = await this.conector(s.tenantId, cx).extrair(consulta, { limiteLinhas: limites.linhasPorConsulta, timeoutMs: limites.timeoutConsultaMs });
+      const extracao = await this.conector(s.tenantId, cx).extrair(consulta, {
+        limiteLinhas: limites.linhasPorConsulta,
+        timeoutMs: limites.timeoutConsultaMs,
+      });
       const r = await executarPipeline(extracao.linhas, {
         mapeamento: d.mapeamento,
         faixasAtraso: d.faixasAtraso ?? [...FAIXAS_ATRASO_PADRAO],
@@ -383,7 +577,12 @@ export class DadosService {
     }
   }
 
-  async previa(s: SessaoAtual, id: string, entrada: { parametros: ValoresParametros; versao?: number }, ip: string | null): Promise<ResultadoPreview> {
+  async previa(
+    s: SessaoAtual,
+    id: string,
+    entrada: { parametros: ValoresParametros; versao?: number },
+    ip: string | null,
+  ): Promise<ResultadoPreview> {
     const r = await this.executar(s, id, entrada.versao, entrada.parametros);
     await this.banco.comTenant(s.tenantId, (c) =>
       auditar(c, {
@@ -406,17 +605,73 @@ export class DadosService {
     };
   }
 
-  /** Congela o resultado: leads gravados com CPF só em HMAC + cifrado. */
-  async criarSnapshot(s: SessaoAtual, id: string, entrada: { parametros: ValoresParametros; versao?: number }, ip: string | null) {
+  /** Antes de enfileirar o snapshot: o segmento (e a versão) existem; registra o pedido na auditoria. */
+  async validarPedidoSnapshot(
+    c: pg.PoolClient,
+    s: SessaoAtual,
+    segmentoId: string,
+    versao: number | undefined,
+    acaoId: string | null,
+    ip: string | null,
+  ) {
+    const seg = (
+      await c.query<{ versao_atual: number; arquivado: boolean }>(
+        'SELECT versao_atual, arquivado FROM segments WHERE id = $1',
+        [segmentoId],
+      )
+    ).rows[0];
+    if (!seg) throw naoEncontrado('Segmento');
+    if (versao !== undefined && versao > seg.versao_atual) throw naoEncontrado('Versão');
+    await auditar(c, {
+      tenantId: s.tenantId,
+      usuarioId: s.usuarioId,
+      acao: 'segmento.snapshot_solicitado',
+      entidade: 'segment',
+      entidadeId: segmentoId,
+      ip,
+      metadados: { versao: versao ?? seg.versao_atual, acao: acaoId },
+    });
+  }
+
+  /**
+   * Congela o resultado: leads gravados com CPF só em HMAC + cifrado. Roda no WORKER (job "snapshot");
+   * a API só enfileira. Com `acaoId`, o snapshot nasce ligado à Ação (ele é imutável depois).
+   */
+  async criarSnapshot(
+    s: SessaoAtual,
+    id: string,
+    entrada: { parametros: ValoresParametros; versao?: number },
+    ip: string | null,
+    opcoes: { acaoId?: string | null; progresso?: Progresso } = {},
+  ) {
+    const progresso = opcoes.progresso ?? semProgresso;
+    await progresso(5, 'Lendo a origem e higienizando');
     const r = await this.executar(s, id, entrada.versao, entrada.parametros);
+    await progresso(40, `Gravando ${r.leads.length.toLocaleString('pt-BR')} clientes`);
     return this.banco.comTenant(s.tenantId, async (c) => {
       const { rows } = await c.query<{ id: string; criado_em: Date }>(
-        `INSERT INTO segment_snapshots (tenant_id, segment_version_id, parametros, funil, total, truncado, criado_por)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, criado_em`,
-        [s.tenantId, r.versao.id, JSON.stringify(entrada.parametros), JSON.stringify(r.funil), r.leads.length, r.truncado, s.usuarioId],
+        `INSERT INTO segment_snapshots (tenant_id, segment_version_id, acao_id, parametros, funil, total, truncado, criado_por)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, criado_em`,
+        [
+          s.tenantId,
+          r.versao.id,
+          opcoes.acaoId ?? null,
+          JSON.stringify(entrada.parametros),
+          JSON.stringify(r.funil),
+          r.leads.length,
+          r.truncado,
+          s.usuarioId,
+        ],
       );
       const snap = rows[0]!;
-      await this.gravarLeads(c, s.tenantId, snap.id, r.leads);
+      await this.gravarLeads(c, s.tenantId, snap.id, r.leads, (feitos) =>
+        progresso(40 + Math.floor((feitos / Math.max(1, r.leads.length)) * 55), 'Gravando os clientes'),
+      );
+      if (opcoes.acaoId)
+        await c.query('UPDATE acoes SET snapshot_id = $2, atualizado_em = now() WHERE id = $1', [
+          opcoes.acaoId,
+          snap.id,
+        ]);
       await auditar(c, {
         tenantId: s.tenantId,
         usuarioId: s.usuarioId,
@@ -424,15 +679,35 @@ export class DadosService {
         entidade: 'segment_snapshot',
         entidadeId: snap.id,
         ip,
-        metadados: { segmento: id, versao: r.versao.numero, total: r.leads.length, truncado: r.truncado },
+        metadados: {
+          segmento: id,
+          versao: r.versao.numero,
+          total: r.leads.length,
+          truncado: r.truncado,
+          acao: opcoes.acaoId ?? null,
+        },
       });
-      return { id: snap.id, criadoEm: snap.criado_em.toISOString(), versao: r.versao.numero, total: r.leads.length, truncado: r.truncado, funil: r.funil };
+      return {
+        id: snap.id,
+        criadoEm: snap.criado_em.toISOString(),
+        versao: r.versao.numero,
+        total: r.leads.length,
+        truncado: r.truncado,
+        funil: r.funil,
+      };
     });
   }
 
-  private async gravarLeads(c: pg.PoolClient, tenantId: string, snapshotId: string, leads: LeadCanonico[]) {
+  private async gravarLeads(
+    c: pg.PoolClient,
+    tenantId: string,
+    snapshotId: string,
+    leads: LeadCanonico[],
+    aoGravar?: (feitos: number) => Promise<void>,
+  ) {
     const LOTE = 1000;
     for (let i = 0; i < leads.length; i += LOTE) {
+      if (aoGravar && i > 0 && i % (LOTE * 10) === 0) await aoGravar(i);
       const lote = leads.slice(i, i + LOTE);
       await c.query(
         `INSERT INTO snapshot_leads (snapshot_id, tenant_id, ordem, cpf_cnpj_hash, cpf_cnpj_cifrado, lead)
@@ -464,20 +739,44 @@ export class DadosService {
   async obterSnapshot(s: SessaoAtual, id: string) {
     return this.banco.comTenant(s.tenantId, async (c) => {
       const snap = (
-        await c.query<{ id: string; segmento_id: string; versao: number; total: number; truncado: boolean; parametros: unknown; funil: Funil; criado_em: Date }>(
+        await c.query<{
+          id: string;
+          segmento_id: string;
+          versao: number;
+          total: number;
+          truncado: boolean;
+          parametros: unknown;
+          funil: Funil;
+          criado_em: Date;
+        }>(
           `SELECT sn.id, v.segment_id AS segmento_id, v.numero AS versao, sn.total, sn.truncado, sn.parametros, sn.funil, sn.criado_em
              FROM segment_snapshots sn JOIN segment_versions v ON v.id = sn.segment_version_id WHERE sn.id = $1`,
           [id],
         )
       ).rows[0];
-      if (!snap) throw naoEncontrado('Snapshot');
+      if (!snap) throw naoEncontrado('Retrato do público');
       const amostra = (
         await c.query<{ cpf_cnpj_cifrado: Buffer; lead: Omit<LeadCanonico, 'cpf_cnpj'> }>(
           'SELECT cpf_cnpj_cifrado, lead FROM snapshot_leads WHERE snapshot_id = $1 ORDER BY ordem LIMIT $2',
           [id, TAMANHO_AMOSTRA],
         )
-      ).rows.map((l) => mascararLead({ ...l.lead, cpf_cnpj: this.cifra.decifrar(s.tenantId, l.cpf_cnpj_cifrado).toString('utf8') }));
-      return { id: snap.id, segmentoId: snap.segmento_id, versao: snap.versao, total: snap.total, truncado: snap.truncado, parametros: snap.parametros, funil: snap.funil, criadoEm: snap.criado_em.toISOString(), amostra };
+      ).rows.map((l) =>
+        mascararLead({
+          ...l.lead,
+          cpf_cnpj: this.cifra.decifrar(s.tenantId, l.cpf_cnpj_cifrado).toString('utf8'),
+        }),
+      );
+      return {
+        id: snap.id,
+        segmentoId: snap.segmento_id,
+        versao: snap.versao,
+        total: snap.total,
+        truncado: snap.truncado,
+        parametros: snap.parametros,
+        funil: snap.funil,
+        criadoEm: snap.criado_em.toISOString(),
+        amostra,
+      };
     });
   }
 
@@ -486,17 +785,39 @@ export class DadosService {
   // -------------------------------------------------------------------------
 
   async listarBancosOrigem(s: SessaoAtual): Promise<MapeamentoBancoOrigem[]> {
-    return this.banco.comTenant(s.tenantId, async (c) => (await c.query<MapeamentoBancoOrigem>('SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem ORDER BY codigo')).rows);
+    return this.banco.comTenant(
+      s.tenantId,
+      async (c) =>
+        (
+          await c.query<MapeamentoBancoOrigem>(
+            'SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem ORDER BY codigo',
+          )
+        ).rows,
+    );
   }
 
   async substituirBancosOrigem(s: SessaoAtual, itens: MapeamentoBancoOrigem[], ip: string | null) {
     return this.banco.comTenant(s.tenantId, async (c) => {
       await c.query('DELETE FROM bancos_origem');
       for (const b of itens) {
-        await c.query('INSERT INTO bancos_origem (tenant_id, codigo, nome, exibir_nome) VALUES ($1, $2, $3, $4)', [s.tenantId, b.codigo.trim().toUpperCase(), b.nome.trim(), b.exibirNome]);
+        await c.query(
+          'INSERT INTO bancos_origem (tenant_id, codigo, nome, exibir_nome) VALUES ($1, $2, $3, $4)',
+          [s.tenantId, b.codigo.trim().toUpperCase(), b.nome.trim(), b.exibirNome],
+        );
       }
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'banco_origem.alterado', entidade: 'bancos_origem', ip, metadados: { quantidade: itens.length } });
-      return (await c.query<MapeamentoBancoOrigem>('SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem ORDER BY codigo')).rows;
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'banco_origem.alterado',
+        entidade: 'bancos_origem',
+        ip,
+        metadados: { quantidade: itens.length },
+      });
+      return (
+        await c.query<MapeamentoBancoOrigem>(
+          'SELECT codigo, nome, exibir_nome AS "exibirNome" FROM bancos_origem ORDER BY codigo',
+        )
+      ).rows;
     });
   }
 
@@ -504,7 +825,8 @@ export class DadosService {
   normalizarSupressao(tipo: 'documento' | 'telefone' | 'email', valor: string): string {
     if (tipo === 'documento') {
       const d = normalizarCpfCnpj(valor);
-      if (!(d.length === 11 ? validarCpf(d) : validarCnpj(d))) throw new ErroApi(HttpStatus.BAD_REQUEST, 'valor_invalido', 'CPF/CNPJ inválido.');
+      if (!(d.length === 11 ? validarCpf(d) : validarCnpj(d)))
+        throw new ErroApi(HttpStatus.BAD_REQUEST, 'valor_invalido', 'CPF/CNPJ inválido.');
       return d;
     }
     if (tipo === 'telefone') {
@@ -517,7 +839,11 @@ export class DadosService {
     return e;
   }
 
-  async adicionarSupressao(s: SessaoAtual, d: { tipo: 'documento' | 'telefone' | 'email'; valor: string; motivo: string }, ip: string | null) {
+  async adicionarSupressao(
+    s: SessaoAtual,
+    d: { tipo: 'documento' | 'telefone' | 'email'; valor: string; motivo: string },
+    ip: string | null,
+  ) {
     const valor = this.normalizarSupressao(d.tipo, d.valor);
     return this.banco.comTenant(s.tenantId, async (c) => {
       const { rows } = await c.query<{ id: string }>(
@@ -525,7 +851,15 @@ export class DadosService {
          ON CONFLICT (tenant_id, tipo, valor_hash) DO UPDATE SET motivo = EXCLUDED.motivo RETURNING id`,
         [s.tenantId, d.tipo, this.cifra.hashDocumento(s.tenantId, d.tipo, valor), d.motivo, s.usuarioId],
       );
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'supressao.adicionada', entidade: 'suppression_list', entidadeId: rows[0]!.id, ip, metadados: { tipo: d.tipo, motivo: d.motivo } });
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'supressao.adicionada',
+        entidade: 'suppression_list',
+        entidadeId: rows[0]!.id,
+        ip,
+        metadados: { tipo: d.tipo, motivo: d.motivo },
+      });
       return { id: rows[0]!.id };
     });
   }
@@ -544,7 +878,14 @@ export class DadosService {
     await this.banco.comTenant(s.tenantId, async (c) => {
       const r = await c.query('DELETE FROM suppression_list WHERE id = $1', [id]);
       if (!r.rowCount) throw naoEncontrado('Item');
-      await auditar(c, { tenantId: s.tenantId, usuarioId: s.usuarioId, acao: 'supressao.removida', entidade: 'suppression_list', entidadeId: id, ip });
+      await auditar(c, {
+        tenantId: s.tenantId,
+        usuarioId: s.usuarioId,
+        acao: 'supressao.removida',
+        entidade: 'suppression_list',
+        entidadeId: id,
+        ip,
+      });
     });
   }
 }

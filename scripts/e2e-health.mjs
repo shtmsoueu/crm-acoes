@@ -1,6 +1,6 @@
 // Health-check ponta a ponta: chama o WEB, que chama a API, que consulta o banco.
-// Uso: WEB_URL=http://localhost:3000 node scripts/e2e-health.mjs
-const web = process.env.WEB_URL ?? 'http://localhost:3000';
+// Uso: WEB_URL=http://127.0.0.1:3000 node scripts/e2e-health.mjs
+const web = process.env.WEB_URL ?? 'http://127.0.0.1:3000';
 
 try {
   const res = await fetch(`${web}/api/health`, { signal: AbortSignal.timeout(10_000) });

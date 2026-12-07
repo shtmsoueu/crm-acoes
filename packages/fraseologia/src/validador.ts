@@ -1,4 +1,4 @@
-import type { Fase, TipoOferta } from '@crm/contracts';
+import { dominioPermitido, objetivoCombinaComFase, ROTULO_FASE, ROTULO_OBJETIVO, type Fase, type Objetivo, type TipoOferta } from '@crm/contracts';
 import { validarSmsDf01, type Codificacao, type ValoresPiorCaso } from '@crm/sms-counter';
 import { contemRisco, contemTermo, LINGUAGEM_DE_RISCO, normalizar, PALAVRAS_PROIBIDAS_GLOBAIS } from './regras';
 
@@ -6,7 +6,14 @@ import { contemRisco, contemTermo, LINGUAGEM_DE_RISCO, normalizar, PALAVRAS_PROI
 export type StatusValidador = 'OK' | 'ACIMA DO LIMITE' | 'CARACTERE INVÁLIDO' | 'MARCADOR SOBRANDO' | 'OFERTA INVÁLIDA';
 
 /** Regras de conteúdo (doc 04 §4): não bloqueiam, mas a aprovação exige justificativa registrada. */
-export type CodigoAlerta = 'SEM_REMETENTE' | 'LINK_NAO_PERMITIDO' | 'PALAVRA_PROIBIDA' | 'LINGUAGEM_DE_RISCO' | 'DADO_SENSIVEL' | 'SEM_OPT_OUT';
+export type CodigoAlerta =
+  | 'SEM_REMETENTE'
+  | 'LINK_NAO_PERMITIDO'
+  | 'PALAVRA_PROIBIDA'
+  | 'LINGUAGEM_DE_RISCO'
+  | 'DADO_SENSIVEL'
+  | 'SEM_OPT_OUT'
+  | 'OBJETIVO_FORA_DA_FASE';
 
 export interface ProblemaValidacao {
   status: Exclude<StatusValidador, 'OK'>;
@@ -24,7 +31,10 @@ export interface OfertaVigente {
 }
 
 export interface ContextoValidacao {
-  fase: Fase;
+  /** Etapa de vencimentos; null no tipo Ativo. */
+  fase: Fase | null;
+  /** Objetivo do texto. Quando informado, o validador avisa se não combina com a fase. */
+  objetivo?: Objetivo | null;
   /** Nomes que identificam o remetente: credor e/ou assessoria (doc 04 §4). */
   remetentes: string[];
   /** Domínios de link permitidos no Brand Kit (subdomínios incluídos). */
@@ -110,11 +120,6 @@ function verificarOfertas(textoNormalizado: string, ofertas: OfertaVigente[]): P
   return problemas;
 }
 
-function dominioPermitido(dominio: string, permitidos: string[]): boolean {
-  const d = dominio.toLowerCase();
-  return permitidos.some((p) => d === p.toLowerCase() || d.endsWith(`.${p.toLowerCase()}`));
-}
-
 /**
  * Validador determinístico de SMS (doc 04 §4 + §8.1). Roda DEPOIS da geração; a contagem é sempre por código
  * (@crm/sms-counter), no pior caso. Problemas (status ≠ OK) bloqueiam; alertas exigem justificativa.
@@ -166,6 +171,13 @@ export function validarFraseologia(texto: string, ctx: ContextoValidacao): Resul
 
   if ((ctx.exigirOptOut ?? true) && !/(^|[^a-z])sair([^a-z]|$)/.test(semVariaveis)) {
     alertar('SEM_OPT_OUT', 'Inclua a instrução de descadastro (ex.: "SAIR p/ cancelar").');
+  }
+
+  if (ctx.fase && ctx.objetivo && !objetivoCombinaComFase(ctx.objetivo, ctx.fase)) {
+    alertar(
+      'OBJETIVO_FORA_DA_FASE',
+      `"${ROTULO_OBJETIVO[ctx.objetivo]}" não combina com a fase ${ROTULO_FASE[ctx.fase]}. Confira a fase ou o objetivo.`,
+    );
   }
 
   const status = GRAVIDADE.find((g) => problemas.some((p) => p.status === g)) ?? 'OK';
