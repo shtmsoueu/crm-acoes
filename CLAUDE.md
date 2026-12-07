@@ -18,8 +18,8 @@ A especificação completa está em `docs/`. Ordem de leitura e precedência:
 `referencias/` contém o material visual original (kit CSS, brandbooks em PDF, logos). Serve **só para consulta**: não importe nada de lá direto no código de produção. Os logos de credores nunca vão para pasta pública.
 
 ## Stack (ADR-01 a ADR-06)
-- Monorepo pnpm + Turborepo: `apps/web` (Next.js App Router, TypeScript, Tailwind), `apps/api` (NestJS), `apps/worker` (filas BullMQ), `packages/ui`, `packages/sms-counter`, `packages/contracts` (zod).
-- PostgreSQL com `tenant_id` em todas as tabelas + Row Level Security. Redis para filas.
+- Monorepo pnpm + Turborepo: `apps/web` (Next.js App Router, TypeScript, Tailwind), `apps/api` (NestJS), `apps/worker` (fila na tabela `jobs`), `packages/ui`, `packages/sms-counter`, `packages/contracts` (zod).
+- PostgreSQL com `tenant_id` em todas as tabelas + Row Level Security. A fila dos jobs é a tabela `jobs` no próprio PostgreSQL (sem Redis desde a S0 do plano SMS).
 - Docker Compose para desenvolvimento local.
 
 ## Regras inegociáveis

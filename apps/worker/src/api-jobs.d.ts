@@ -7,7 +7,6 @@ declare module '@crm/api/jobs' {
     sinal(): Promise<void>;
     manutencao(): Promise<{ abandonados: number; expirados: number; blacklists: number }>;
   }
-  export const FILA_JOBS: string;
   export function criarExecutorJobs(env?: NodeJS.ProcessEnv): {
     executor: ExecutorJobs;
     fechar: () => Promise<void>;

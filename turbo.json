@@ -6,7 +6,6 @@
     "DATABASE_ADMIN_URL",
     "TEST_DATABASE_ADMIN_URL",
     "APP_DB_PASSWORD",
-    "REDIS_URL",
     "API_URL",
     "PORT",
     "HOST",

@@ -9,7 +9,6 @@ import { Cifra } from '../seguranca/cifra.js';
 import { ExecutorJobs } from './executor.js';
 
 export { ExecutorJobs, type DependenciasJobs } from './executor.js';
-export { FILA_JOBS } from './despacho.js';
 
 export function criarExecutorJobs(env: NodeJS.ProcessEnv = process.env): {
   executor: ExecutorJobs;

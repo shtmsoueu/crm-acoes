@@ -37,12 +37,6 @@ const Esquema = z.object({
   // Fraseologia (doc 04 §5): fake por padrão, sem rede. "anthropic" usa o SDK oficial (credencial do ambiente).
   LLM_PROVEDOR: z.enum(['fake', 'anthropic']).default('fake'),
   LLM_MODELO: z.string().trim().min(1).default('claude-opus-5-5'),
-  // Fila dos jobs (snapshot, mailing, retorno). Sem Redis, só em desenvolvimento: o worker consulta a tabela jobs.
-  REDIS_URL: z
-    .string()
-    .trim()
-    .optional()
-    .transform((v) => v || null),
   /** Dias que os arquivos de mailing ficam disponíveis (doc 05 §4: ex. 7 dias). Só o manifesto fica depois. */
   MAILING_DIAS_ARQUIVO: z.coerce.number().int().min(1).max(30).default(7),
 });
@@ -67,7 +61,6 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('Chaves de exemplo do .env.example não podem ser usadas em produção.');
   }
   if (producao && c.COOKIE_INSEGURO) throw new Error('COOKIE_INSEGURO não pode ser usado em produção.');
-  if (producao && !c.REDIS_URL) throw new Error('REDIS_URL é obrigatório em produção (fila dos jobs do worker).');
   return {
     ...c,
     chaveCifra: Buffer.from(c.CRM_CHAVE_CIFRA, 'base64').subarray(0, 32),

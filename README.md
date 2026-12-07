@@ -13,13 +13,13 @@ A especificação está em [`docs/`](docs/). Comece pelo [`CLAUDE.md`](CLAUDE.md
 apps/
   web/           Next.js (App Router) + Tailwind 3 com o preset do design system · ícones lucide-react
   api/           NestJS · migrations SQL em db/migrations · RLS por tenant
-  worker/        Jobs da plataforma (snapshot, qualidade, mailing, retorno): BullMQ ou tabela jobs
+  worker/        Jobs da plataforma (snapshot, qualidade, mailing, retorno): fila na tabela jobs do PostgreSQL
 packages/
   ui/            Tokens (docs/11-design-tokens.json) → CSS variables, preset Tailwind, componentes crm-*
   sms-counter/   Contagem GSM-7/UCS-2, segmentação, transliteração PT-BR, pior caso (DF-01)
   mailing/       Merge e recontagem por linha, A/B estratificado, rodízio de WhatsApp, CSV e retorno
   contracts/     Schemas zod compartilhados
-docker-compose.yml   PostgreSQL 18 + Redis 7
+docker-compose.yml   PostgreSQL 18
 ```
 
 ## Pré-requisitos
@@ -35,7 +35,7 @@ pnpm install
 cp .env.example .env
 pnpm build                    # gera os pacotes, tokens CSS e as fontes
 
-# Banco e Redis: escolha UM dos caminhos
+# Banco: escolha UM dos caminhos
 docker compose up -d          # caminho oficial
 pnpm db:migrate               # cria tabelas, RLS e ativa o papel crm_app
 
@@ -49,7 +49,7 @@ pnpm dev                      # web :3000 · api :3001 (só em 127.0.0.1) · wor
 Para a API e o web em modo produção, rode `pnpm --filter @crm/api start` e `pnpm --filter @crm/web start`.
 
 Observações:
-- Sem Redis, o worker sobe e registra uma única linha `Redis … indisponível`, depois fica tentando reconectar. A API e o web não dependem dele.
+- O worker não usa Redis: ele consulta a tabela `jobs` a cada segundo. Vários workers podem rodar juntos (reserva com `FOR UPDATE SKIP LOCKED`).
 - `pnpm dev` compila a API e o worker uma vez e reinicia quando `dist/` muda. Ele ainda **não** recompila TypeScript sozinho: rode `pnpm --filter @crm/api dev:build` em outro terminal.
 - No Windows, o PostgreSQL embutido não funciona se o projeto estiver num caminho muito longo, porque o `initdb` esbarra no limite de 260 caracteres. Mantenha o repositório num caminho curto.
 
@@ -79,7 +79,7 @@ A API publica a documentação OpenAPI em http://localhost:3000/api/openapi.json
 ### Ações, mailing e retorno (Fase 1c)
 
 1. Rode `pnpm db:migrate` para aplicar a migration `0006`.
-2. O **worker** executa snapshot, qualidade do lote, exportação e retorno. Ele usa o mesmo `.env` da API (`DATABASE_URL` e as chaves). Sem `REDIS_URL`, ele consulta a tabela `jobs` a cada segundo; com Redis, recebe os jobs pelo BullMQ. Em produção, `REDIS_URL` é obrigatório na API e no worker.
+2. O **worker** executa snapshot, qualidade do lote, exportação e retorno. Ele usa o mesmo `.env` da API (`DATABASE_URL` e as chaves). Ele consulta a tabela `jobs` a cada segundo (sem Redis).
 3. Em **Perfis de exportação**, cadastre o layout da plataforma (telefone, mensagem e Cod_Modelo são obrigatórios).
 4. Em **Ações → Nova ação**, escolha credor, fase, segmento e de 1 a 5 textos aprovados (A/B). Na tela da ação:
    - **Gerar snapshot**: congela o público (com progresso).
