@@ -97,5 +97,5 @@ A identidade visual v2 (doc 13 §5) entra **dentro** de S1 a S5, tela a tela, em
 
 | Etapa | Situação |
 |---|---|
-| S0 · Base limpa | Em revisão (ver `docs/estado-atual.md`) |
+| S0 · Base limpa | Entregue em 07/12/2026, aguardando revisão (ver `docs/estado-atual.md`) |
 | S1 a S6 | Não começadas |
