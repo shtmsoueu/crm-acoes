@@ -7,12 +7,14 @@ SaaS multi-tenant para operações de cobrança. A unidade central é a **Ação
 `Credor + Assessoria (tenant) + Fase da régua + Público (SQL) + Canal + Fraseologia (com código) + Template + Mailing + Resultado`.
 
 ## Fonte da verdade
-A especificação completa está em `docs/`. Ordem de leitura e precedência:
+A especificação completa está em `docs/`. **Escopo e ordem de trabalho atuais: `docs/14-produto-sms.md`** (SMS por arquivo para o Kolmeya, sem API) e o estado em `docs/estado-atual.md`. `docs/arquivo/` é só histórico.
+
+Ordem de leitura e precedência:
 1. `docs/10-ROD-identidade-visual.md`: decisões registradas (DV/DC/DF/DT). **Prevalece sobre qualquer outro doc em caso de conflito.**
 2. `docs/00-visao-geral.md`: conceito, glossário e decisões em aberto.
 3. `docs/08-arquitetura-tecnica.md`: stack, módulos e ADRs.
 4. O doc do módulo que estiver sendo construído (`01` a `07`).
-5. `docs/09-roadmap-mvp.md`: ordem das fases.
+5. `docs/14-produto-sms.md` (etapas S0–S6), `docs/13-reestruturacao-produto.md` (navegação, credor, biblioteca e Kolmeya) e `docs/12-integracao-kolmeya.md` (formatos). O `docs/09-roadmap-mvp.md` é o roadmap original, substituído pelo doc 14.
 6. `docs/11-design-tokens.json`: **única** fonte de cores, tipografia, raios e espaços.
 
 `referencias/` contém o material visual original (kit CSS, brandbooks em PDF, logos). Serve **só para consulta**: não importe nada de lá direto no código de produção. Os logos de credores nunca vão para pasta pública.
@@ -35,7 +37,7 @@ A especificação completa está em `docs/`. Ordem de leitura e precedência:
 10. Dados de teste **sempre fictícios**, inclusive nomes de pessoas.
 
 ## Forma de trabalhar
-- Trabalhe **uma fase por vez** (ver `docs/09-roadmap-mvp.md`). Ao fim de cada fase, pare e apresente: o que foi feito, critérios de aceite marcados, como testar e o que ficou pendente.
+- Trabalhe **uma etapa por vez** (ver `docs/14-produto-sms.md`). Ao fim de cada fase, pare e apresente: o que foi feito, critérios de aceite marcados, como testar e o que ficou pendente.
 - TDD nos pacotes de regra (`sms-counter`, validador de SQL, validador de fraseologia, pipeline de higienização).
 - **Não invente** APIs de gateway de pagamento, LLM ou plataforma de disparo. Crie uma interface (`PaymentProvider`, `LlmProvider`, `DispatchPlatform`) com implementação fake e marque `TODO(confirmar-doc-oficial)`.
 - Pendências Q1–Q5 do ROD: não bloqueiam. Use o default indicado no ROD e registre a premissa em `docs/DECISOES-PENDENTES.md`.
