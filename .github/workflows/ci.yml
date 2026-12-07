@@ -25,11 +25,6 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
-      redis:
-        image: redis:7-alpine
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
 
     env:
       # Testes da API usam um banco próprio (crm_teste) criado neste servidor.
@@ -37,7 +32,6 @@ jobs:
       MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/crm_acoes
       APP_DB_PASSWORD: crm_app_ci
       DATABASE_URL: postgresql://crm_app:crm_app_ci@localhost:5432/crm_acoes
-      REDIS_URL: redis://localhost:6379
       API_URL: http://localhost:3001
       # Segredos fictícios só para o CI (gerados para este fim; não são de nenhum ambiente real)
       JWT_SEGREDO: ci-segredo-jwt-ficticio-com-mais-de-32-caracteres
